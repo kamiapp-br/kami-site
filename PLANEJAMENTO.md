@@ -271,6 +271,7 @@ posterior; a D2.1 já permite que novos usuários criem conta no site.
 | D2.1    | Cadastro simples                 | `6.2.0` (dev)   | Concluída no dev   |
 | D2.2    | Painel e conta                   | `6.2.0` (dev)   | Concluída no dev   |
 | D2.3    | Painel e acessos rápidos         | `6.2.0` (dev)   | Concluída no dev   |
+| D2.4    | Recuperação de senha por e-mail  | `6.3.0` (dev)   | Concluída no dev   |
 | D3      | Editor de fichas                 | `6.2.0` release | Concluída no dev   |
 | D3.1    | Editor multimodo e estrutura     | `6.2.0` (dev)   | Concluída no dev   |
 | D3.2    | Status, galeria e tabela         | `6.2.0` (dev)   | Concluída no dev   |
@@ -497,7 +498,28 @@ Escopo:
 Resultado em 05/11/2026:
 
 - 4 E2E novos cobrem acessos rápidos, linha recente/ABRIR, filtros de fichas e foco de nova ficha;
-- 172 testes unitários e 66 E2E aprovados + 1 skip no build de produção.
+- 172 testes unitários e 66 E2E aprovados + 1 skip no build de produção (D2.3).
+
+### D2.4 - Recuperação de senha por e-mail
+
+**Objetivo:** permitir que o usuário redefina a própria senha por um link enviado por e-mail, sem suporte manual.
+
+**Estado:** concluída no desenvolvimento em 15/12/2026, dentro da `6.3.0`.
+
+Escopo:
+
+- `/entrar` ganha o link `ESQUECI MINHA SENHA`; `/esqueci-senha` solicita o link e `/redefinir-senha` valida o token no fragmento `#token=` e define a nova senha;
+- envio transacional via Resend (`fetch` direto, timeout de 5 s, sem outbox/retry), com `RESEND_API_KEY` e `EMAIL_FROM` opcionais e acoplados; sem eles o site sobe normal e `forgot-password` responde `503`; o envio só é habilitado com `NUXT_PUBLIC_ENVIRONMENT=production` e `NUXT_PUBLIC_SITE_URL` `https://` (em dev/teste/homologação o endpoint responde `503` e o Resend não é chamado);
+- tabelas genéricas `rate_limits` (id, counter, window_started_at, blocked_until, metadata JSONB, updated_at) e `action_tokens` (kind, token_hash, metadata JSONB, expires_at, used_at), sem prefixo `site_`, com DML para `kami_app`;
+- limites compartilhados entre as VPS: 2 pedidos/dia UTC por e-mail (inclusive inexistente/sem senha bcrypt, para não enumerar), 100/dia UTC e 3.000/mês UTC globais, configuráveis por `EMAIL_DAILY_LIMIT`/`EMAIL_MONTHLY_LIMIT`;
+- token de 32 bytes em base64url, só hash SHA-256 no banco, TTL de 24 h, uso único, consumo atômico com troca de senha (bcrypt custo 12), invalidação dos demais tokens, revogação de `site_sessions` e desconexão de sockets;
+- resposta genérica para conta existente/inexistente/sem senha e piso de tempo mínimo de 400 ms;
+- resposta do Resend monitorada: headers de quota (`x-resend-daily-quota`, `x-resend-monthly-quota`, `ratelimit-*`, `retry-after`) e 429 (`daily_quota_exceeded`, `monthly_quota_exceeded`, `rate_limit_exceeded`) gravam `blocked_until` compartilhado nos buckets de e-mail;
+- ao atingir limite por e-mail, teto global ou pausa do provedor, a UI encaminha ao suporte no Discord;
+- rotas e API com `noindex`, fora do sitemap; requisições de forgot/validate/reset fora da captura de payloads de log; tokens mascarados na redação;
+- sweep horário limpa `rate_limits` antigos e `action_tokens` expirados/usados há mais de 48 h; troca de senha logada também invalida tokens pendentes.
+
+Fora de escopo: verificação de e-mail (`email_verified_at`), primeiro acesso por Discord e exclusão de conta.
 
 ### D3 - Editor de fichas
 

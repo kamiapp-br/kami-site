@@ -21,6 +21,29 @@ export interface AuthResponse {
     user: AuthUser;
 }
 
+export interface ForgotPasswordRequest {
+    email: string;
+}
+
+export interface ResetPasswordValidateRequest {
+    token: string;
+}
+
+export interface ResetPasswordValidateResponse {
+    valid: boolean;
+}
+
+export interface ResetPasswordRequest {
+    token: string;
+    password: string;
+    confirmation: string;
+}
+
+export interface MessageResponse {
+    message: string;
+}
+
 export interface AuthErrorResponse {
     message: string;
+    code?: string;
 }

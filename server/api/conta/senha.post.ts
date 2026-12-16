@@ -2,6 +2,7 @@ import type { H3Event } from 'h3';
 import type { PasswordChangeResponse } from '~~/shared/types/panel';
 import { changePasswordSchema } from '../../schemas/account';
 import { accountService } from '../../services/account.service';
+import { passwordResetService } from '../../services/password-reset.service';
 import { disconnectUserSessions } from '../../services/realtime.service';
 import { sessionService } from '../../services/session.service';
 import { InvalidCurrentPasswordError } from '../../services/user-errors';
@@ -49,21 +50,46 @@ export default defineEventHandler(async (event: H3Event): Promise<PasswordChange
         resetPasswordChange(user.id);
 
         const currentTokenHash = event.context.auth?.tokenHash;
+        let sessionsRevoked = false;
 
         try {
             await sessionService.destroyForUser(user.id, currentTokenHash);
-            const disconnected = await disconnectUserSessions(user.id, currentTokenHash);
-
-            log.info('Outras sessões revogadas após troca de senha', {
-                event: 'auth.sessions.revoked',
-                user_id: user.id,
-                disconnected
-            });
+            sessionsRevoked = true;
         } catch (error) {
             log.warn('Falha ao revogar as outras sessões', {
                 event: 'auth.sessions.revoke_failed',
                 error,
                 user_id: user.id
+            });
+        }
+
+        try {
+            await passwordResetService.invalidateTokensForUser(user.id);
+        } catch (error) {
+            log.warn('Falha ao invalidar tokens de recuperação de senha', {
+                event: 'auth.password_reset.invalidate_failed',
+                error,
+                user_id: user.id
+            });
+        }
+
+        let disconnected: number | null = null;
+
+        try {
+            disconnected = await disconnectUserSessions(user.id, currentTokenHash);
+        } catch (error) {
+            log.warn('Falha ao desconectar sessões em tempo real', {
+                event: 'auth.sessions.disconnect_failed',
+                error,
+                user_id: user.id
+            });
+        }
+
+        if (sessionsRevoked) {
+            log.info('Outras sessões revogadas após troca de senha', {
+                event: 'auth.sessions.revoked',
+                user_id: user.id,
+                disconnected
             });
         }
 

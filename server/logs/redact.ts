@@ -1,7 +1,8 @@
 const sensitiveKeys =
-    /senha|password|token|secret|authorization|cookie|sessao|session|sync_code|formattedcode|discord_?id|api_key/i;
+    /senha|password|passwd|pwd|current_?password|new_?password|confirmation|confirmacao|token|secret|authorization|cookie|sessao|session|sync_code|formattedcode|discord_?id|api_key/i;
 const credentialUrl = /(postgres(?:ql)?:\/\/[^:\s]+:)[^@\s]+@/gi;
 const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const querySecretPattern = /([?&#](?:token|code)=)[^&#\s"'<>]*/gi;
 
 const MAX_DEPTH = 6;
 
@@ -16,8 +17,12 @@ export function maskEmails(text: string): string {
     });
 }
 
+function redactQuerySecrets(text: string): string {
+    return text.replace(querySecretPattern, '$1***');
+}
+
 function redactText(text: string): string {
-    return maskEmails(text.replace(credentialUrl, '$1***@')).replace(/\s+/g, ' ');
+    return maskEmails(redactQuerySecrets(text.replace(credentialUrl, '$1***@'))).replace(/\s+/g, ' ');
 }
 
 function redactValue(value: unknown, depth = 0): unknown {

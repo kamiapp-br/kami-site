@@ -13,6 +13,8 @@ export default defineEventHandler((event: H3Event) => {
         'Disallow: /api/',
         'Disallow: /entrar',
         'Disallow: /cadastrar',
+        'Disallow: /esqueci-senha',
+        'Disallow: /redefinir-senha',
         'Disallow: /login',
         'Disallow: /sair',
         'Disallow: /logout',

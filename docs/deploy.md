@@ -96,7 +96,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     site_sessions,
     socket_io_attachments,
     site_sync_codes,
-    site_account_merges
+    site_account_merges,
+    rate_limits,
+    action_tokens
 TO kami_app;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kami_app;
@@ -152,6 +154,10 @@ DATABASE_URL=postgresql://kami_app:senha@127.0.0.1:5432/kami_prod
 SESSION_SECRET=32-bytes-aleatorios-exclusivos-do-site
 SYNC_CODE_SECRET=32-bytes-aleatorios-para-hmac-dos-codigos
 BOT_SYNC_TOKEN=32-bytes-aleatorios-compartilhados-com-o-bot
+RESEND_API_KEY=re_troque-pela-chave-de-envio-do-kami
+EMAIL_FROM="Kami <nao-responder@kamiapp.com.br>"
+EMAIL_DAILY_LIMIT=100
+EMAIL_MONTHLY_LIMIT=3000
 DISCORD_LOG_WEBHOOK_URL=https://discord.com/api/webhooks/000000000000000000/troque-este-token
 OWNER_DISCORD_ID=000000000000000000
 LOG_LEVEL=info
@@ -222,6 +228,33 @@ O `SYNC_CODE_SECRET` é usado no HMAC dos códigos de vínculo de conta. Quando
 ausente, o site usa o `SESSION_SECRET` como fallback; em produção, prefira um
 segredo separado para poder rotacionar códigos sem afetar sessões.
 
+O `RESEND_API_KEY` e o `EMAIL_FROM` habilitam a recuperação de senha por e-mail.
+Configure os dois juntos: sem eles o site sobe normal e `POST /api/auth/forgot-password`
+responde `503`; validação e reset de tokens já emitidos continuam funcionando. O envio
+só é habilitado quando `NUXT_PUBLIC_ENVIRONMENT=production`; em dev, teste ou
+homologação as chaves podem existir, mas o endpoint responde `503` do mesmo jeito e o
+Resend não é chamado. Em produção, `NUXT_PUBLIC_SITE_URL` precisa ser uma URL
+`https://` (o boot falha se faltar ou usar HTTP). O
+remetente em `EMAIL_FROM` precisa usar um domínio verificado no Resend (registros
+SPF/DKIM), no formato `Nome <endereco@dominio>` ou apenas o endereço; crie uma API key
+com permissão de envio para esse domínio. A cota gratuita do Resend é de 100 e-mails
+por dia calendário UTC e 3.000 por mês, compartilhada entre domínios, chaves, envios e
+recebimentos da mesma conta; por isso o site mantém `emails:daily` (100) e
+`emails:monthly` (3000) na tabela `rate_limits` (ajustáveis por `EMAIL_DAILY_LIMIT` e
+`EMAIL_MONTHLY_LIMIT`) e ainda lê os headers de quota/rate-limit e trata `429`
+(`daily_quota_exceeded`, `monthly_quota_exceeded`, `rate_limit_exceeded`) gravando um
+bloqueio compartilhado entre as duas VPS. O envio é inline, com timeout de 5 s e sem
+outbox/retry: falha do provedor fica no log e a tentativa já reservada é consumida; o
+usuário pode tentar de novo dentro da cota ou é encaminhado ao suporte no Discord
+quando o limite é atingido. O sweep horário limpa `rate_limits` antigos e
+`action_tokens` expirados/usados há mais de 48 h. O link do e-mail carrega o token no
+fragmento `#token=`, então ele não chega ao Nginx/Cloudflare nem aos logs da aplicação.
+A migration `20261215160000_action_tokens_rate_limits` cria as tabelas genéricas
+`rate_limits` e `action_tokens` (sem prefixo `site_`, compartilháveis com o bot) e o
+bloco `DO $$` concede DML para `kami_app` e `USAGE, SELECT` na sequence
+`action_tokens_id_seq`. O `NUXT_PUBLIC_SITE_URL` é a base do link enviado por e-mail;
+em produção deve ser o domínio público (`https://kamiapp.com.br`).
+
 O `DISCORD_LOG_WEBHOOK_URL` recebe os reportes de problema enviados pelo botão da
 topbar e deve apontar para um webhook de um canal privado; trate a URL como
 segredo. O `OWNER_DISCORD_ID` guarda o ID numérico do Discord do responsável,
@@ -280,9 +313,14 @@ use `allow`/`deny` no `server` ou um firewall na borda; não exponha a porta 300
 4. O failover automático entre origens exige Load Balancing (plano pago) ou
    `cloudflared`. Se a conta não tiver o recurso, mantenha o failover manual via
    DNS e documente o procedimento.
-5. Mantenha `NUXT_PUBLIC_SITE_URL` igual ao domínio público, para canonical e OG.
-6. O rate limit de login confia no `CF-Connecting-IP`. Restrinja a origem aos IPs da
-   Cloudflare ou use Cloudflare Tunnel; sem isso, o cabeçalho pode ser forjado.
+5. Mantenha `NUXT_PUBLIC_SITE_URL` igual ao domínio público (`https://`), para
+   canonical, OG e links de recuperação de senha. `NUXT_PUBLIC_ENVIRONMENT=production`
+   é o que habilita o envio de e-mails transacionais.
+6. Os rate limits de login, cadastro e recuperação de senha confiam no
+   `CF-Connecting-IP`. Restrinja a origem aos IPs da Cloudflare (ou use Cloudflare
+   Tunnel) e configure no Nginx `real_ip_header CF-Connecting-IP` com
+   `set_real_ip_from` para os ranges da Cloudflare; sem isso, acesso direto à origem
+   pode forjar o cabeçalho e escolher o IP usado pelo rate limit.
 
 ## 8. Atualização rolante
 
@@ -335,6 +373,8 @@ curl -fsS https://kamiapp.com.br/termos > /dev/null
 curl -sS -o /dev/null -w '%{http_code}\n' https://kamiapp.com.br/ficha/123/amostra
 curl -fsS https://kamiapp.com.br/entrar > /dev/null
 curl -fsS https://kamiapp.com.br/cadastrar > /dev/null
+curl -fsS https://kamiapp.com.br/esqueci-senha > /dev/null
+curl -fsS https://kamiapp.com.br/redefinir-senha > /dev/null
 curl -sS -o /dev/null -w '%{http_code}\n' https://kamiapp.com.br/painel
 curl -sS -o /dev/null -w '%{http_code}\n' https://kamiapp.com.br/fichas
 curl -sS -o /dev/null -w '%{http_code}\n' https://kamiapp.com.br/ao-vivo
@@ -358,6 +398,17 @@ A fumaça da D2.1 acrescenta `/cadastrar` em `200` e um cadastro real com userna
 e e-mail descartáveis. A conta fica ativa imediatamente, sem verificação de e-mail;
 como a exclusão de conta ainda não está implementada, remova a conta de teste pelo
 banco depois.
+
+A fumaça da D2.4 acrescenta `/esqueci-senha` e `/redefinir-senha` em `200`, com
+`noindex` no HTML/`X-Robots-Tag` e `cache-control: private, no-store`. Sem
+`RESEND_API_KEY`/`EMAIL_FROM`, `POST /api/auth/forgot-password` com origem válida
+responde `503` genérico. Com o Resend configurado, peça a recuperação para uma conta
+descartável, confirme o recebimento do e-mail com link
+`/redefinir-senha#token=...`, redefina a senha e entre com a nova; confirme que as
+sessões antigas foram invalidadas e que o mesmo link não funciona de novo. Os limites
+são 2 pedidos/dia UTC por e-mail e 100/dia e 3.000/mês globais; a terceira tentativa
+no mesmo dia deve retornar `429` com `code: password_reset_daily_limit` e
+encaminhamento ao suporte no Discord.
 
 A fumaça da D2.2 acrescenta `/fichas`, `/ao-vivo`, `/macros`, `/configuracoes` e
 `/sync` anônimos em `302`. Com login, essas páginas respondem `200`, com `noindex`,
@@ -385,12 +436,15 @@ promoção.
 
 ## 12. Problemas comuns
 
-| Sintoma                          | Causa provável                                          | Ação                                                                |
-| -------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------- |
-| Processo reinicia em loop        | `SESSION_SECRET` ou `DATABASE_URL` inválidos            | `pm2 logs`, validar o env                                           |
-| `/api/ready` 503                 | HAProxy/Postgres fora ou credencial errada              | testar `psql` com a role `kami_app`                                 |
-| Página sem CSS/fontes            | build incompleto ou cache antigo                        | refazer `npm run build`, limpar cache da Cloudflare                 |
-| 502 no Nginx                     | app não está em `127.0.0.1:3000`                        | `pm2 status`, `ss -ltnp`                                            |
-| Sessões somem após deploy        | banco trocado, `site_sessions` limpa ou cookie expirado | conferir `DATABASE_URL`, `site_sessions` e validade do cookie       |
-| `db:migrate` falha com permissão | migration rodou com `kami_app` ou role sem DDL          | usar `MIGRATION_DATABASE_URL` com `kami_migrator`                   |
-| `db:status` mostra drift         | schema e migrations fora de sincronia                   | reconciliar antes de criar migration; não editar migration aplicada |
+| Sintoma                           | Causa provável                                                          | Ação                                                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Processo reinicia em loop         | `SESSION_SECRET` ou `DATABASE_URL` inválidos                            | `pm2 logs`, validar o env                                                                                    |
+| `/api/ready` 503                  | HAProxy/Postgres fora ou credencial errada                              | testar `psql` com a role `kami_app`                                                                          |
+| Página sem CSS/fontes             | build incompleto ou cache antigo                                        | refazer `npm run build`, limpar cache da Cloudflare                                                          |
+| 502 no Nginx                      | app não está em `127.0.0.1:3000`                                        | `pm2 status`, `ss -ltnp`                                                                                     |
+| Sessões somem após deploy         | banco trocado, `site_sessions` limpa ou cookie expirado                 | conferir `DATABASE_URL`, `site_sessions` e validade do cookie                                                |
+| `db:migrate` falha com permissão  | migration rodou com `kami_app` ou role sem DDL                          | usar `MIGRATION_DATABASE_URL` com `kami_migrator`                                                            |
+| `db:status` mostra drift          | schema e migrations fora de sincronia                                   | reconciliar antes de criar migration; não editar migration aplicada                                          |
+| Recuperação de senha responde 503 | `RESEND_API_KEY`/`EMAIL_FROM` ausentes ou inválidos                     | conferir env e boot; os dois devem estar definidos juntos                                                    |
+| E-mails de recuperação não chegam | domínio não verificado, cota da conta esgotada ou `blocked_until` ativo | conferir SPF/DKIM, logs `auth.password_reset.email_failed` e `rate_limits` (`emails:daily`/`emails:monthly`) |
+| 429 `email_limit_reached`         | limite global diário/mensal ou pausa por rate-limit do Resend           | aguardar reset UTC, revisar `EMAIL_DAILY_LIMIT`/`EMAIL_MONTHLY_LIMIT` e o consumo da conta compartilhada     |

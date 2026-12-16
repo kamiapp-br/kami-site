@@ -27,6 +27,9 @@ export function setSessionCookie(event: H3Event, token: string, expiresAt: Date)
 
 export function clearSessionCookie(event: H3Event): void {
     deleteCookie(event, SESSION_COOKIE_NAME, {
+        httpOnly: true,
+        secure: getConfig().production,
+        sameSite: 'lax',
         path: '/'
     });
 }

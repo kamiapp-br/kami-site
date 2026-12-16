@@ -19,6 +19,7 @@ describe('loadConfig', () => {
         expect(config).toEqual({
             environment: 'production',
             production: true,
+            publicEnvironment: 'development',
             databaseUrl: validEnvironment.DATABASE_URL,
             sessionSecret: validEnvironment.SESSION_SECRET,
             syncCodeSecret: null,
@@ -35,7 +36,13 @@ describe('loadConfig', () => {
             logPayloadMaxBytes: 16384,
             dbPoolMax: 7,
             dbConnectionTimeoutMs: 1500,
-            dbStatementTimeoutMs: 2500
+            dbStatementTimeoutMs: 2500,
+            resendApiKey: null,
+            emailFrom: null,
+            emailEnabled: false,
+            siteUrl: 'http://localhost:3000',
+            emailDailyLimit: 100,
+            emailMonthlyLimit: 3000
         });
     });
 
@@ -51,6 +58,116 @@ describe('loadConfig', () => {
         expect(config.dbPoolMax).toBe(10);
         expect(config.dbConnectionTimeoutMs).toBe(5000);
         expect(config.dbStatementTimeoutMs).toBe(5000);
+        expect(config.siteUrl).toBe('http://localhost:3000');
+        expect(config.emailEnabled).toBe(false);
+        expect(config.emailDailyLimit).toBe(100);
+        expect(config.emailMonthlyLimit).toBe(3000);
+    });
+
+    it('carrega o par Resend/EMAIL_FROM e os limites de e-mail em produção', () => {
+        const config = loadConfig({
+            ...validEnvironment,
+            NUXT_PUBLIC_ENVIRONMENT: 'production',
+            RESEND_API_KEY: 're_teste',
+            EMAIL_FROM: 'Kami <nao-responder@kamiapp.com.br>',
+            NUXT_PUBLIC_SITE_URL: 'https://kamiapp.com.br/',
+            EMAIL_DAILY_LIMIT: '50',
+            EMAIL_MONTHLY_LIMIT: '1500'
+        });
+
+        expect(config.publicEnvironment).toBe('production');
+        expect(config.resendApiKey).toBe('re_teste');
+        expect(config.emailFrom).toBe('Kami <nao-responder@kamiapp.com.br>');
+        expect(config.emailEnabled).toBe(true);
+        expect(config.siteUrl).toBe('https://kamiapp.com.br');
+        expect(config.emailDailyLimit).toBe(50);
+        expect(config.emailMonthlyLimit).toBe(1500);
+    });
+
+    it('não habilita envio de e-mail fora de produção mesmo com as chaves definidas', () => {
+        const config = loadConfig({
+            ...validEnvironment,
+            NUXT_PUBLIC_ENVIRONMENT: 'development',
+            RESEND_API_KEY: 're_teste',
+            EMAIL_FROM: 'Kami <nao-responder@kamiapp.com.br>',
+            NUXT_PUBLIC_SITE_URL: 'https://kamiapp.com.br'
+        });
+
+        expect(config.publicEnvironment).toBe('development');
+        expect(config.resendApiKey).toBe('re_teste');
+        expect(config.emailEnabled).toBe(false);
+    });
+
+    it('exige NUXT_PUBLIC_SITE_URL com https:// em produção', () => {
+        expect(() =>
+            loadConfig({
+                ...validEnvironment,
+                NUXT_PUBLIC_ENVIRONMENT: 'production',
+                RESEND_API_KEY: 're_teste',
+                EMAIL_FROM: 'Kami <nao-responder@kamiapp.com.br>'
+            })
+        ).toThrow(/NUXT_PUBLIC_SITE_URL/);
+        expect(() =>
+            loadConfig({
+                ...validEnvironment,
+                NUXT_PUBLIC_ENVIRONMENT: 'production',
+                RESEND_API_KEY: 're_teste',
+                EMAIL_FROM: 'Kami <nao-responder@kamiapp.com.br>',
+                NUXT_PUBLIC_SITE_URL: 'http://kamiapp.com.br'
+            })
+        ).toThrow(/NUXT_PUBLIC_SITE_URL/);
+    });
+
+    it('normaliza o ambiente público incluindo producao e o fallback legado', () => {
+        const config = loadConfig({
+            ...validEnvironment,
+            NUXT_PUBLIC_ENVIRONMENT: ' Producao ',
+            RESEND_API_KEY: 're_teste',
+            EMAIL_FROM: 'Kami <nao-responder@kamiapp.com.br>',
+            NUXT_PUBLIC_SITE_URL: 'https://kamiapp.com.br'
+        });
+
+        expect(config.publicEnvironment).toBe('production');
+        expect(config.emailEnabled).toBe(true);
+
+        const legacy = loadConfig({
+            ...validEnvironment,
+            NUXT_PUBLIC_AMBIENTE: 'teste'
+        });
+
+        expect(legacy.publicEnvironment).toBe('test');
+    });
+
+    it('exige RESEND_API_KEY e EMAIL_FROM juntos', () => {
+        expect(() =>
+            loadConfig({
+                ...validEnvironment,
+                RESEND_API_KEY: 're_teste'
+            })
+        ).toThrow(/RESEND_API_KEY/);
+        expect(() =>
+            loadConfig({
+                ...validEnvironment,
+                EMAIL_FROM: 'Kami <nao-responder@kamiapp.com.br>'
+            })
+        ).toThrow(/EMAIL_FROM/);
+    });
+
+    it('recusa EMAIL_FROM com quebra de linha ou formato inválido', () => {
+        expect(() =>
+            loadConfig({
+                ...validEnvironment,
+                RESEND_API_KEY: 're_teste',
+                EMAIL_FROM: 'Kami <nao-responder@kamiapp.com.br>\r\nBcc: x@y.com'
+            })
+        ).toThrow(/EMAIL_FROM/);
+        expect(() =>
+            loadConfig({
+                ...validEnvironment,
+                RESEND_API_KEY: 're_teste',
+                EMAIL_FROM: 'sem-email'
+            })
+        ).toThrow(/EMAIL_FROM/);
     });
 
     it('carrega o token de serviço usado pelo bot', () => {
