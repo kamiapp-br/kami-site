@@ -27,6 +27,7 @@ O plano completo, incluindo as entregas D0-D5, está em [PLANEJAMENTO.md](PLANEJ
 - Jurídico em `/termos`, `/privacidade`, `/terms` e `/privacy`.
 - Cadastro em `/cadastrar` com username, e-mail, senha, aceite dos termos e login automático.
 - Login em `/entrar`, saída em `/sair` e sessão opaca em `site_sessions`, com cookie `kami_sessao` HttpOnly e proteção CSRF por origem.
+- Recuperação de senha em `/esqueci-senha` e `/redefinir-senha` com e-mail transacional via Resend: token de uso único (24 h, só o hash em `action_tokens`, enviado no fragmento `#token=`), limites de 2 pedidos/dia por e-mail e 100/dia e 3.000/mês para e-mails (tabela genérica `rate_limits`, dia/mês UTC), bloqueio compartilhado em rate-limit do Resend e encaminhamento ao suporte no Discord quando o limite é atingido.
 - Painel em `/painel` com conta, contagens reais e últimas fichas atualizadas.
 - Acessos rápidos no painel, últimas fichas clicáveis com `ABRIR`, fichas em cards com busca/filtros e linhas ao vivo clicáveis.
 - `/fichas` editável: criar, renomear, duplicar e excluir, com badges de pública, ao vivo e legada.
@@ -71,26 +72,30 @@ estatísticas como indisponíveis; `/api/health` continua respondendo `200`.
 
 ### Variáveis de ambiente
 
-| Variável                     | Escopo   | Uso                                                           |
-| ---------------------------- | -------- | ------------------------------------------------------------- |
-| `NUXT_PUBLIC_SITE_URL`       | público  | URL canônica do jurídico e base de `robots.txt`/`sitemap.xml` |
-| `NUXT_PUBLIC_ENVIRONMENT`    | público  | rótulo do ambiente na interface                               |
-| `NUXT_PUBLIC_DISCORD_INVITE` | público  | convite do servidor                                           |
-| `NUXT_PUBLIC_BOT_INVITE`     | público  | convite de instalação do bot                                  |
-| `DATABASE_URL`               | servidor | conexão com o Postgres (role `kami_app`)                      |
-| `SESSION_SECRET`             | servidor | 32+ bytes; reservado para cookies assinados (D4)              |
-| `SYNC_CODE_SECRET`           | servidor | 32+ bytes; HMAC dos códigos de vínculo (D5)                   |
-| `BOT_SYNC_TOKEN`             | servidor | 32+ bytes; autentica o bot nas salas de serviço (D5)          |
-| `LOG_LEVEL`                  | servidor | `debug`, `info`, `warn` ou `error`                            |
-| `INSTANCE_NAME`              | servidor | nome lógico da instância (logs e Socket.IO; padrão hostname)  |
-| `LOGGER_URL`                 | servidor | URL do kami-logger; opcional, junto com `LOGGER_TOKEN`        |
-| `LOGGER_TOKEN`               | servidor | token `klp_...` de ingestão do kami-logger                    |
-| `LOG_HTTP_PAYLOADS`          | servidor | `true`/`false`; captura temporária de bodies HTTP             |
-| `LOG_WS_PAYLOADS`            | servidor | `true`/`false`; captura temporária de dados de WebSocket      |
-| `LOG_PAYLOAD_MAX_BYTES`      | servidor | teto por body/dado de log (padrão `16384`)                    |
-| `DB_POOL_MAX`                | servidor | máximo de clientes no pool                                    |
-| `DB_CONNECTION_TIMEOUT_MS`   | servidor | timeout para obter um cliente                                 |
-| `DB_STATEMENT_TIMEOUT_MS`    | servidor | timeout de cada consulta                                      |
+| Variável                     | Escopo   | Uso                                                                                                                          |
+| ---------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `NUXT_PUBLIC_SITE_URL`       | público  | URL canônica do jurídico, base de `robots.txt`/`sitemap.xml` e dos links de recuperação de senha                             |
+| `NUXT_PUBLIC_ENVIRONMENT`    | público  | rótulo do ambiente na interface; `production` é o que habilita o envio de e-mails                                            |
+| `NUXT_PUBLIC_DISCORD_INVITE` | público  | convite do servidor                                                                                                          |
+| `NUXT_PUBLIC_BOT_INVITE`     | público  | convite de instalação do bot                                                                                                 |
+| `DATABASE_URL`               | servidor | conexão com o Postgres (role `kami_app`)                                                                                     |
+| `SESSION_SECRET`             | servidor | 32+ bytes; reservado para cookies assinados (D4)                                                                             |
+| `SYNC_CODE_SECRET`           | servidor | 32+ bytes; HMAC dos códigos de vínculo (D5)                                                                                  |
+| `BOT_SYNC_TOKEN`             | servidor | 32+ bytes; autentica o bot nas salas de serviço (D5)                                                                         |
+| `RESEND_API_KEY`             | servidor | chave `re_...` do Resend; opcional, definida junto com `EMAIL_FROM`; envio só ativo com `NUXT_PUBLIC_ENVIRONMENT=production` |
+| `EMAIL_FROM`                 | servidor | remetente verificado no Resend (ex.: `Kami <nao-responder@kamiapp.com.br>`)                                                  |
+| `EMAIL_DAILY_LIMIT`          | servidor | teto global de e-mails por dia calendário UTC (padrão `100`)                                                                 |
+| `EMAIL_MONTHLY_LIMIT`        | servidor | teto global de e-mails por mês calendário UTC (padrão `3000`)                                                                |
+| `LOG_LEVEL`                  | servidor | `debug`, `info`, `warn` ou `error`                                                                                           |
+| `INSTANCE_NAME`              | servidor | nome lógico da instância (logs e Socket.IO; padrão hostname)                                                                 |
+| `LOGGER_URL`                 | servidor | URL do kami-logger; opcional, junto com `LOGGER_TOKEN`                                                                       |
+| `LOGGER_TOKEN`               | servidor | token `klp_...` de ingestão do kami-logger                                                                                   |
+| `LOG_HTTP_PAYLOADS`          | servidor | `true`/`false`; captura temporária de bodies HTTP                                                                            |
+| `LOG_WS_PAYLOADS`            | servidor | `true`/`false`; captura temporária de dados de WebSocket                                                                     |
+| `LOG_PAYLOAD_MAX_BYTES`      | servidor | teto por body/dado de log (padrão `16384`)                                                                                   |
+| `DB_POOL_MAX`                | servidor | máximo de clientes no pool                                                                                                   |
+| `DB_CONNECTION_TIMEOUT_MS`   | servidor | timeout para obter um cliente                                                                                                |
+| `DB_STATEMENT_TIMEOUT_MS`    | servidor | timeout de cada consulta                                                                                                     |
 
 Nunca leia `process.env` fora de `server/utils/config.ts` e nunca versione o
 `.env` real. A ordem de leitura é `KAMI_ENV_FILE`, `.env` da raiz e
@@ -180,26 +185,28 @@ antes de criar qualquer migration. O guia completo está em [prisma/README.md](p
 
 ## Rotas principais
 
-| Rota                                       | Comportamento                             |
-| ------------------------------------------ | ----------------------------------------- |
-| `/`                                        | Landing                                   |
-| `/termos`, `/privacidade`                  | Jurídico PT-BR                            |
-| `/terms`, `/privacy`                       | Jurídico EN                               |
-| `/cadastrar`                               | Cadastro com username, e-mail e senha     |
-| `/entrar`                                  | Login com e-mail e senha                  |
-| `/painel`                                  | Visão geral autenticada com `noindex`     |
-| `/fichas`                                  | Lista editável de fichas                  |
-| `/:userId/ficha/:sheetName`                | Editor/leitura do dono e ficha pública    |
-| `/fichas/:id`                              | `302` para `/:userId/ficha/:sheetName`    |
-| `/ao-vivo`                                 | Fichas vinculadas ao Discord (IRT)        |
-| `/macros`                                  | Macros somente leitura                    |
-| `/configuracoes`                           | Conta, username e senha                   |
-| `/sair`                                    | Confirmação de logout                     |
-| `/login`, `/logout`, `/dashboard`, `/sync` | `302` para `/entrar`, `/sair` e `/painel` |
-| `/ficha/:userId/:sheetName`                | `302` para a URL canônica da ficha        |
-| `/comandos`                                | `410 Gone`                                |
-| `/convite`, `/suporte`                     | `302` para o Discord                      |
-| `/tutoriais`, `/macro/:id/:nome`           | `302` para a landing ou seção de recursos |
+| Rota                                       | Comportamento                              |
+| ------------------------------------------ | ------------------------------------------ |
+| `/`                                        | Landing                                    |
+| `/termos`, `/privacidade`                  | Jurídico PT-BR                             |
+| `/terms`, `/privacy`                       | Jurídico EN                                |
+| `/cadastrar`                               | Cadastro com username, e-mail e senha      |
+| `/entrar`                                  | Login com e-mail e senha                   |
+| `/esqueci-senha`                           | Solicitação de recuperação de senha        |
+| `/redefinir-senha`                         | Nova senha via link com token no fragmento |
+| `/painel`                                  | Visão geral autenticada com `noindex`      |
+| `/fichas`                                  | Lista editável de fichas                   |
+| `/:userId/ficha/:sheetName`                | Editor/leitura do dono e ficha pública     |
+| `/fichas/:id`                              | `302` para `/:userId/ficha/:sheetName`     |
+| `/ao-vivo`                                 | Fichas vinculadas ao Discord (IRT)         |
+| `/macros`                                  | Macros somente leitura                     |
+| `/configuracoes`                           | Conta, username e senha                    |
+| `/sair`                                    | Confirmação de logout                      |
+| `/login`, `/logout`, `/dashboard`, `/sync` | `302` para `/entrar`, `/sair` e `/painel`  |
+| `/ficha/:userId/:sheetName`                | `302` para a URL canônica da ficha         |
+| `/comandos`                                | `410 Gone`                                 |
+| `/convite`, `/suporte`                     | `302` para o Discord                       |
+| `/tutoriais`, `/macro/:id/:nome`           | `302` para a landing ou seção de recursos  |
 
 ## Imagens e marca
 

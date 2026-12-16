@@ -178,6 +178,13 @@ export default defineNuxtComponent({
 
                     <NuxtLink
                         class="site-auth__link"
+                        to="/esqueci-senha"
+                    >
+                        ESQUECI MINHA SENHA
+                    </NuxtLink>
+
+                    <NuxtLink
+                        class="site-auth__link"
                         to="/cadastrar"
                     >
                         AINDA NÃO TEM CONTA? CRIAR CONTA

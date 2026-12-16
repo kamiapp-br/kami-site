@@ -7,6 +7,7 @@ import type { LoggerClient } from '../../server/logs/types';
 const baseConfig: AppConfig = {
     environment: 'test',
     production: false,
+    publicEnvironment: 'development',
     databaseUrl: 'postgresql://kami_app:segredo@127.0.0.1:5432/kami_test',
     sessionSecret: 'a'.repeat(48),
     syncCodeSecret: null,
@@ -23,7 +24,13 @@ const baseConfig: AppConfig = {
     logPayloadMaxBytes: 16384,
     dbPoolMax: 10,
     dbConnectionTimeoutMs: 5000,
-    dbStatementTimeoutMs: 5000
+    dbStatementTimeoutMs: 5000,
+    resendApiKey: null,
+    emailFrom: null,
+    emailEnabled: false,
+    siteUrl: 'http://localhost:3000',
+    emailDailyLimit: 100,
+    emailMonthlyLimit: 3000
 };
 
 function buildLogger(overrides: Partial<AppConfig> = {}) {

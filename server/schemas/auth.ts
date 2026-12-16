@@ -39,5 +39,27 @@ export const registerSchema = z.object({
     acceptedTerms: z.literal(true)
 });
 
+export const forgotPasswordSchema = z.object({
+    email: emailSchema
+});
+
+export const resetPasswordValidateSchema = z.object({
+    token: z.string().trim().min(1).max(256)
+});
+
+export const resetPasswordSchema = z
+    .object({
+        token: z.string().trim().min(1).max(256),
+        password: passwordSchema,
+        confirmation: z.string().min(1).max(256)
+    })
+    .refine(data => data.password === data.confirmation, {
+        path: ['confirmation'],
+        message: 'As senhas não coincidem'
+    });
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordValidateInput = z.infer<typeof resetPasswordValidateSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

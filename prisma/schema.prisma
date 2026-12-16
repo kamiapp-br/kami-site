@@ -51,6 +51,7 @@ model users {
   announcementsSeens announcements_seen[]
   site_sessions      site_sessions[]
   site_sync_codes    site_sync_codes[]
+  action_tokens      action_tokens[]
 
   @@index([last_use])
 }
@@ -106,6 +107,32 @@ model site_account_merges {
 
   @@index([to_user_id])
   @@index([created_at])
+}
+
+model rate_limits {
+  id                String    @id
+  counter           Int       @default(0)
+  window_started_at DateTime  @default(now()) @db.Timestamptz
+  blocked_until     DateTime? @db.Timestamptz
+  metadata          Json      @default("{}")
+  updated_at        DateTime  @default(now()) @db.Timestamptz
+
+  @@index([updated_at])
+}
+
+model action_tokens {
+  id         Int       @id @default(autoincrement())
+  user_id    Int
+  kind       String    @db.VarChar(32)
+  token_hash String    @unique @db.Char(64)
+  metadata   Json      @default("{}")
+  expires_at DateTime  @db.Timestamptz
+  used_at    DateTime? @db.Timestamptz
+  created_at DateTime  @default(now()) @db.Timestamptz
+  user       users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([user_id, kind])
+  @@index([expires_at])
 }
 
 model blocked_users {

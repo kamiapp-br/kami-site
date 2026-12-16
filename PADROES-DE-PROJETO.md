@@ -23,7 +23,8 @@
 app/
 ├── app.vue, error.vue
 ├── layouts/               default.vue, painel.vue
-├── pages/                 index, entrar, cadastrar, painel, sair, termos,
+├── pages/                 index, entrar, cadastrar, esqueci-senha,
+│                          redefinir-senha, painel, sair, termos,
 │                          privacidade, terms, privacy, fichas/index,
 │                          [userId]/ficha/[sheetName], ao-vivo, macros,
 │                          configuracoes
@@ -41,7 +42,9 @@ server/
 │                          por-nome/[sheetName]), ficha/[userId]/
 │                          [sheetName], ficha/[userId]/[sheetName]/acesso,
 │                          ao-vivo, macros, conta, conta/senha, auth/login,
-│                          auth/logout, auth/register, auth/session
+│                          auth/logout, auth/register, auth/session,
+│                          auth/forgot-password, auth/reset-password,
+│                          auth/reset-password/validate
 ├── routes/                comandos, convite, suporte, robots.txt, sitemap.xml,
 │                          login, logout, dashboard, sync, fichas/[id],
 │                          ficha/[userId]/[sheetName],
@@ -52,8 +55,10 @@ server/
 ├── plugins/               initialization, lifecycle
 ├── services/              statistics.service, auth.service, registration.service,
 │                          session.service, panel.service, account.service,
-│                          sheet.service, public-sheet.service, sheet-errors
-├── utils/                 config, database, logger, rate-limit, auth-context,
+│                          sheet.service, public-sheet.service, sheet-errors,
+│                          password-reset.service, password-reset-email,
+│                          rate-limit.service
+├── utils/                 config, database, logger, rate-limit, email, auth-context,
 │                          request-metadata, request-origin, session-cookie,
 │                          sheet-access
 └── types/
@@ -399,6 +404,7 @@ Regras:
 - `npm run db:migrate` (`prisma migrate deploy`) roda uma vez por release, antes do `pm2 reload`, com `MIGRATION_DATABASE_URL`. Nunca no boot da aplicação nem nas duas VPS ao mesmo tempo.
 - `prisma migrate dev` é só para desenvolvimento, com banco local e `PRISMA_SHADOW_DATABASE_URL`. Nunca contra produção ou o banco compartilhado.
 - O bot mantém um espelho do schema apenas para gerar o Prisma Client até ser atualizado para consumir este schema. As migrations do bot estão congeladas; mudanças em `users`, `sheets` ou `macros` são coordenadas com o bot, enquanto tabelas novas exclusivas do site (`site_*`) podem evoluir aqui.
+- As tabelas `rate_limits` e `action_tokens` nascem sem prefixo `site_` por serem genéricas e compartilháveis com o bot no futuro; a migration concede DML a `kami_app` e `USAGE, SELECT` na sequence `action_tokens_id_seq`. Se o bot passar a usá-las, o papel e o schema espelho dele precisam do mesmo ajuste.
 
 ### 3.3 Config, banco e logs
 
@@ -444,7 +450,7 @@ Regras:
 - `x-powered-by` é removido no `beforeResponse`.
 - CSP em produção: nonce por requisição gerado no middleware e aplicado aos scripts do HTML final por `server/plugins/security.ts`; `script-src 'self' 'nonce-...'`, `script-src-attr 'none'`, `object-src 'none'`, `frame-ancestors 'none'`, `connect-src 'self' ws: wss:` e `img-src 'self' data: https:`. `style-src 'self' 'unsafe-inline'` continua necessário para os estilos dinâmicos do Vue; em desenvolvimento a CSP fica desligada para não conflitar com o Vite/HMR. O E2E verifica zero violações nas páginas públicas.
 - Sessão (D2): token opaco de 32 bytes, hash SHA-256 em `site_sessions`, TTL de 30 dias, `last_seen_at` renovado no máximo uma vez por hora e cookie `kami_sessao` `HttpOnly`/`Secure` em produção/`SameSite=Lax`. CSRF por origem, rate limit por IP e e-mail em memória por processo, com a Cloudflare na borda, e mensagem de login sempre genérica. O logout apaga a linha no banco. A troca de senha revoga as outras sessões e desconecta os sockets correspondentes; um sweep local a cada 60s derruba sockets de sessões expiradas.
-- Cadastro (D2.1): username obrigatório (3 a 32 caracteres, letras/números/underline), e-mail e senha com bcryptjs, confirmação no cliente, aceite dos termos em `users.terms_accepted_at` e `users.email_verified_at` nulo. E-mail duplicado responde `409`; username pode repetir entre contas (só o formato é validado) e é desempatado por menção/ID no bot; rate limit por IP e e-mail. Sem verificação de e-mail e sem recuperação automática de senha nesta etapa; o suporte assume o fluxo manual. O vínculo/merge com o Discord fica para depois e reconcilia o username.
+- Cadastro (D2.1): username obrigatório (3 a 32 caracteres, letras/números/underline), e-mail e senha com bcryptjs, confirmação no cliente, aceite dos termos em `users.terms_accepted_at` e `users.email_verified_at` nulo. E-mail duplicado responde `409`; username pode repetir entre contas (só o formato é validado) e é desempatado por menção/ID no bot; rate limit por IP e e-mail. A recuperação de senha fica em `/esqueci-senha` e `/redefinir-senha` (detalhada abaixo); a verificação de e-mail continua fora de escopo. O vínculo/merge com o Discord fica para depois e reconcilia o username.
 - Painel (D2.2): `/painel`, `/fichas`, `/ao-vivo`, `/macros` e `/configuracoes` são privados, com `noindex` e dados derivados da sessão. Na D2.2, `sheets`, `irt_sheets` e `macros` eram somente leitura; a D3 liberou a edição de `sheets` e manteve `irt_sheets` e `macros` somente leitura. `irt_sheets` é escrita exclusiva do bot e o tempo real fica para a D5. A troca de senha exige a senha atual, revoga as outras sessões e desconecta os sockets correspondentes; a sessão atual continua.
 - Painel e acessos rápidos (D2.3): `/painel` virou um centro de comando com `NOVA FICHA` (`/fichas?nova=1`, com foco no campo), quatro tiles clicáveis (Fichas, Públicas, Ao vivo, Macros), “Continuar de onde parou” com linhas inteiras clicáveis e `ABRIR →`, e conta em painel secundário. Na D5, o painel assina a sala `user-{id}` e refaz `/api/painel` com debounce a cada evento de ficha ou vínculo; foco/visibilidade também disparam a atualização para capturar mudanças do bot (IRT) ou de outra aba. `/fichas` aceita `?filtro=publicas|vivas|legadas`, tem busca por nome e filtros com contagem; cada ficha é um card com código `FICHA #id`, nome, data, badges e ações no rodapé. `/ao-vivo` usa a mesma grade de cards: código `FICHA #id`, nome, selo `AO VIVO`, canal, mensagem, último uso e ação `ABRIR`. `/configuracoes` alinha os painéis PERFIL/SENHA em altura, com ações no rodapé e uma coluna abaixo de 900px; a página também avisa que a exclusão de conta é manual pelo servidor de suporte no Discord até existir um fluxo próprio. No mobile o painel empilha em uma coluna e os tiles ficam em duas; sem rolagem horizontal em 360 px.
 - Topbar (D5): `KamiTopbar` concentra `SUPORTE`, `ADICIONAR O KAMI` (link de convite do bot), `REPORTAR PROBLEMA` apenas para usuário autenticado e o CTA de saída em vermelho no painel. O reporte abre um modal acessível (`KamiReportProblem`) com foco preso e envia `POST /api/suporte/reportar`; o endpoint valida sessão e origem, limita a 3 reportes por 10 minutos e publica um embed no webhook `DISCORD_LOG_WEBHOOK_URL`, mencionando o ID de `OWNER_DISCORD_ID`. O payload leva usuário, página e texto, sem senha ou e-mail; sem webhook válido responde `503`.
@@ -466,6 +472,7 @@ Regras:
 - Fichas públicas (D4): `/:userId/ficha/:sheetName` é a URL única do editor e da visão pública; o dono autenticado vê o editor/leitura e os demais veem a ficha sem login quando `sheets.is_public` está ligado. `/ficha/:userId/:sheetName` e `/fichas/:id` respondem `302` para a URL canônica; `/fichas/:id` inclui `?id=` para preservar duplicados históricos. Ficha privada ou inexistente responde `404` sem revelar a diferença. Senha opcional em `sheets.sheet_password` é aceita em bcrypt (novo, custo 12) ou texto puro legado (somente leitura; rehash pendente de autorização do bot). `GET /api/ficha/:userId/:sheetName` responde `401` com `sheet_password_required` enquanto não houver o cookie `kami_ficha_<sheetId>`, assinado por HMAC com `SESSION_SECRET`, `HttpOnly`, `SameSite=Lax`, `path=/` e TTL de 1 hora; `POST /api/ficha/:userId/:sheetName/acesso` valida a senha com rate limit de 10 tentativas por 15 minutos por IP e ficha. O dono publica, troca/remove a senha e copia a URL da aba por `PATCH /api/fichas/:id/publicacao` (`version`, `isPublic`, `password?`; omitir mantém, `null` remove). Nomes duplicados históricos usam `?id=` para desempatar; a listagem e a criação usam o mesmo construtor `shared/utils/sheet-url.ts`, e renomear no editor atualiza a barra de endereço. A página pública reutiliza `KamiSheetView` em modo documento, sem controles, com `noindex, nofollow`, `X-Robots-Tag` e `Cache-Control: private, no-store`; o layout é escolhido no próprio componente (painel para o dono, padrão para o público). Fichas públicas ficam fora do sitemap. Para o preview de link, a visão pública expõe `og:title` com o nome da ficha, `og:description` com o criador, `og:image` com a primeira imagem http(s) da ficha (ou a logo 256 como fallback), `og:url` canônico e `twitter:card=summary`; ficha com senha sem cookie não recebe os dados da ficha nos metadados.
 - Nunca confie em id de usuário, papel ou empresa enviados pelo cliente; derive da sessão no servidor.
 - Rotas privadas recebem `noindex` e `Disallow` no `robots.txt`.
+- Recuperação de senha: `/esqueci-senha` e `/redefinir-senha` (`noindex`, `private, no-store`) com `POST /api/auth/forgot-password`, `POST /api/auth/reset-password/validate` e `POST /api/auth/reset-password`, sempre genéricos para não revelar a existência da conta. O link leva o token no fragmento `#token=` (nunca em query string); token de 32 bytes guardado só como SHA-256 em `action_tokens` (`kind = password_reset`, TTL de 24 h, uso único, consumo atômico na mesma transação da troca de senha, que invalida os demais tokens do usuário e apaga `site_sessions`; sockets são desconectados e o cookie de sessão é limpo). Tabelas genéricas `rate_limits` e `action_tokens`, sem prefixo `site_`, compartilháveis com o bot: `emails:daily` (100/dia UTC), `emails:monthly` (3.000/mês UTC), `password_reset:email:<sha256>` (2/dia UTC, inclusive para e-mail inexistente/sem senha bcrypt para evitar enumeração), com UPSERT atômico e `blocked_until` compartilhado quando o Resend responde 429 (`daily_quota_exceeded`, `monthly_quota_exceeded` ou `rate_limit_exceeded`). O envio é inline via Resend com timeout e sem outbox/retry; falhas e quotas vão para o logger e o snapshot de quota fica em `rate_limits.metadata`. Ao atingir o limite, a UI encaminha ao suporte no Discord. O envio só é habilitado com `NUXT_PUBLIC_ENVIRONMENT=production` e `NUXT_PUBLIC_SITE_URL` `https://`; sem `RESEND_API_KEY`/`EMAIL_FROM` ou fora de produção, o site sobe normal e `forgot-password` responde `503`, e o restante do fluxo continua válido para tokens já emitidos.
 - `kami_app` tem o mínimo de privilégios; `DELETE` em `users` só entra com o fluxo acordado com o bot.
 
 ### 3.6 Receita: novo endpoint público

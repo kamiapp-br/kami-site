@@ -224,3 +224,25 @@ export const reportLimiter = createRateLimiter({
 export function consumeReport(userId: number): RateLimitResult {
     return reportLimiter.consume(`user:${userId}`);
 }
+
+export const PASSWORD_RESET_REQUEST_IP_LIMIT = 10;
+export const PASSWORD_RESET_CONFIRM_IP_LIMIT = 20;
+export const PASSWORD_RESET_IP_WINDOW_MS = 15 * 60 * 1000;
+
+export const passwordResetRequestIpLimiter = createRateLimiter({
+    limit: PASSWORD_RESET_REQUEST_IP_LIMIT,
+    windowMs: PASSWORD_RESET_IP_WINDOW_MS
+});
+
+export const passwordResetConfirmIpLimiter = createRateLimiter({
+    limit: PASSWORD_RESET_CONFIRM_IP_LIMIT,
+    windowMs: PASSWORD_RESET_IP_WINDOW_MS
+});
+
+export function consumePasswordResetRequestIp(ip: string): RateLimitResult {
+    return passwordResetRequestIpLimiter.consume(`ip:${ip}`);
+}
+
+export function consumePasswordResetConfirmIp(ip: string): RateLimitResult {
+    return passwordResetConfirmIpLimiter.consume(`ip:${ip}`);
+}

@@ -4,6 +4,46 @@ import { z } from 'zod';
 const emptyToUndefined = (value: unknown) =>
     typeof value === 'string' && value.trim().length === 0 ? undefined : value;
 
+const emailAddressPattern = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+function isValidEmailFrom(value: string): boolean {
+    const namedMatch = /^([^<>\r\n]+?)\s*<([^<>\s]+)>$/.exec(value);
+
+    if (namedMatch) {
+        const displayName = namedMatch[1] ?? '';
+        const address = namedMatch[2] ?? '';
+        return displayName.trim().length > 0 && emailAddressPattern.test(address);
+    }
+
+    return emailAddressPattern.test(value);
+}
+
+function normalizePublicEnvironment(value: string | undefined): string {
+    if (!value) {
+        return 'development';
+    }
+
+    const normalized = value.trim().toLowerCase();
+
+    if (normalized.length === 0) {
+        return 'development';
+    }
+
+    if (normalized === 'desenvolvimento') {
+        return 'development';
+    }
+
+    if (normalized === 'producao') {
+        return 'production';
+    }
+
+    if (normalized === 'teste') {
+        return 'test';
+    }
+
+    return normalized;
+}
+
 const environmentSchema = z
     .object({
         NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -39,7 +79,30 @@ const environmentSchema = z
         LOG_PAYLOAD_MAX_BYTES: z.coerce.number().int().min(1024).max(65536).default(16384),
         DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
         DB_CONNECTION_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(5000),
-        DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(5000)
+        DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(5000),
+        RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+        EMAIL_FROM: z.preprocess(
+            emptyToUndefined,
+            z
+                .string()
+                .trim()
+                .refine(value => !/[\r\n]/.test(value), 'EMAIL_FROM não pode conter quebras de linha')
+                .refine(value => isValidEmailFrom(value), 'EMAIL_FROM deve ser um e-mail ou Nome <e-mail>')
+                .optional()
+        ),
+        NUXT_PUBLIC_SITE_URL: z.preprocess(
+            emptyToUndefined,
+            z
+                .string()
+                .trim()
+                .url('NUXT_PUBLIC_SITE_URL deve ser uma URL válida')
+                .default('http://localhost:3000')
+                .transform(value => value.replace(/\/+$/, ''))
+        ),
+        EMAIL_DAILY_LIMIT: z.coerce.number().int().min(1).default(100),
+        EMAIL_MONTHLY_LIMIT: z.coerce.number().int().min(1).default(3000),
+        NUXT_PUBLIC_ENVIRONMENT: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+        NUXT_PUBLIC_AMBIENTE: z.preprocess(emptyToUndefined, z.string().trim().optional())
     })
     .superRefine((data, context) => {
         if (Boolean(data.LOGGER_URL) !== Boolean(data.LOGGER_TOKEN)) {
@@ -47,6 +110,24 @@ const environmentSchema = z
                 code: 'custom',
                 path: ['LOGGER_URL'],
                 message: 'LOGGER_URL e LOGGER_TOKEN devem ser definidos juntos'
+            });
+        }
+
+        if (Boolean(data.RESEND_API_KEY) !== Boolean(data.EMAIL_FROM)) {
+            context.addIssue({
+                code: 'custom',
+                path: ['RESEND_API_KEY'],
+                message: 'RESEND_API_KEY e EMAIL_FROM devem ser definidos juntos'
+            });
+        }
+
+        const publicEnvironment = normalizePublicEnvironment(data.NUXT_PUBLIC_ENVIRONMENT ?? data.NUXT_PUBLIC_AMBIENTE);
+
+        if (publicEnvironment === 'production' && !data.NUXT_PUBLIC_SITE_URL.startsWith('https://')) {
+            context.addIssue({
+                code: 'custom',
+                path: ['NUXT_PUBLIC_SITE_URL'],
+                message: 'NUXT_PUBLIC_SITE_URL deve usar https:// em produção'
             });
         }
     });
@@ -57,6 +138,7 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export interface AppConfig {
     environment: Environment;
     production: boolean;
+    publicEnvironment: string;
     databaseUrl: string;
     sessionSecret: string;
     syncCodeSecret: string | null;
@@ -74,6 +156,12 @@ export interface AppConfig {
     dbPoolMax: number;
     dbConnectionTimeoutMs: number;
     dbStatementTimeoutMs: number;
+    resendApiKey: string | null;
+    emailFrom: string | null;
+    emailEnabled: boolean;
+    siteUrl: string;
+    emailDailyLimit: number;
+    emailMonthlyLimit: number;
 }
 
 let cache: AppConfig | null = null;
@@ -94,10 +182,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
 
     const data = result.data;
+    const publicEnvironment = normalizePublicEnvironment(data.NUXT_PUBLIC_ENVIRONMENT ?? data.NUXT_PUBLIC_AMBIENTE);
 
     return {
         environment: data.NODE_ENV,
         production: data.NODE_ENV === 'production',
+        publicEnvironment,
         databaseUrl: data.DATABASE_URL,
         sessionSecret: data.SESSION_SECRET,
         syncCodeSecret: data.SYNC_CODE_SECRET ?? null,
@@ -114,7 +204,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         logPayloadMaxBytes: data.LOG_PAYLOAD_MAX_BYTES,
         dbPoolMax: data.DB_POOL_MAX,
         dbConnectionTimeoutMs: data.DB_CONNECTION_TIMEOUT_MS,
-        dbStatementTimeoutMs: data.DB_STATEMENT_TIMEOUT_MS
+        dbStatementTimeoutMs: data.DB_STATEMENT_TIMEOUT_MS,
+        resendApiKey: data.RESEND_API_KEY ?? null,
+        emailFrom: data.EMAIL_FROM ?? null,
+        emailEnabled: Boolean(data.RESEND_API_KEY && data.EMAIL_FROM) && publicEnvironment === 'production',
+        siteUrl: data.NUXT_PUBLIC_SITE_URL,
+        emailDailyLimit: data.EMAIL_DAILY_LIMIT,
+        emailMonthlyLimit: data.EMAIL_MONTHLY_LIMIT
     };
 }
 

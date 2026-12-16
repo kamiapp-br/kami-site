@@ -7,6 +7,12 @@ const MAX_RESPONSE_CAPTURE_BYTES = 64 * 1024;
 const MAX_ERROR_TEXT_BYTES = 4 * 1024;
 
 const BODY_CAPTURE_DENY = new Set([
+    '/api/auth/login',
+    '/api/auth/register',
+    '/api/auth/forgot-password',
+    '/api/auth/reset-password',
+    '/api/auth/reset-password/validate',
+    '/api/conta/senha',
     '/api/conta/discord/codigo',
     '/api/internal/discord/claim',
     '/api/suporte/reportar'

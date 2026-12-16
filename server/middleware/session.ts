@@ -7,6 +7,8 @@ const privatePrefixes = ['/painel', '/fichas', '/ao-vivo', '/macros', '/configur
 const noindexPrefixes = [
     '/entrar',
     '/cadastrar',
+    '/esqueci-senha',
+    '/redefinir-senha',
     '/painel',
     '/fichas',
     '/ao-vivo',

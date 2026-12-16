@@ -1335,6 +1335,43 @@
     text-decoration: underline;
 }
 
+.site-auth__estado {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-5);
+}
+
+.site-auth__sucesso {
+    margin: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--kami-text);
+}
+
+.site-auth__suporte {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    padding: var(--kami-space-4);
+    border: 1px solid var(--kami-line-strong);
+    border-left: var(--kami-border-soft);
+}
+
+.site-auth__suporte-texto {
+    margin: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--kami-text-muted);
+}
+
+.site-auth__acoes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+}
+
 .site-painel {
     display: flex;
     flex-direction: column;

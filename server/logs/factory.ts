@@ -25,6 +25,7 @@ const levelOrder: Record<LogLevel, number> = {
 const fallbackConfig: AppConfig = {
     environment: 'test',
     production: false,
+    publicEnvironment: 'development',
     databaseUrl: '',
     sessionSecret: '',
     syncCodeSecret: null,
@@ -41,7 +42,13 @@ const fallbackConfig: AppConfig = {
     logPayloadMaxBytes: 16384,
     dbPoolMax: 1,
     dbConnectionTimeoutMs: 5000,
-    dbStatementTimeoutMs: 5000
+    dbStatementTimeoutMs: 5000,
+    resendApiKey: null,
+    emailFrom: null,
+    emailEnabled: false,
+    siteUrl: 'http://localhost:3000',
+    emailDailyLimit: 100,
+    emailMonthlyLimit: 3000
 };
 
 const wsStatusByCode: Record<string, number> = {

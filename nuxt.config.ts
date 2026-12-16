@@ -82,6 +82,12 @@ export default defineNuxtConfig({
         '/cadastrar': {
             headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
         },
+        '/esqueci-senha': {
+            headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
+        },
+        '/redefinir-senha': {
+            headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
+        },
         '/painel': {
             headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
         },
