@@ -1,8 +1,9 @@
 <script lang="ts">
-import { defineNuxtComponent, useHead, useRequestFetch, useRuntimeConfig } from '#app';
+import { defineNuxtComponent, useHead, useRequestFetch } from '#app';
 import { SHEET_LIMIT_FREE } from '~~/shared/constants/sheet';
 import type { DiscordCodeResponse, DiscordLinkState } from '~~/shared/types/discord';
 import type { AccountResponse, PanelAccount } from '~~/shared/types/panel';
+import type { AccountDataExport, AccountDeleteResponse } from '~~/shared/types/privacy';
 import { formatDate, formatDateTime } from '~~/shared/utils/formatting';
 import { errorStatus, serverErrorMessage } from '~~/shared/utils/http-error';
 import { notify } from '~/utils/notify';
@@ -12,8 +13,6 @@ const usernamePattern = /^[a-zA-Z0-9_]+$/;
 export default defineNuxtComponent({
     name: 'SettingsPage',
     setup() {
-        const config = useRuntimeConfig();
-
         useHead({
             title: 'Configurações - Kami',
             meta: [
@@ -24,10 +23,6 @@ export default defineNuxtComponent({
                 { name: 'robots', content: 'noindex, nofollow' }
             ]
         });
-
-        return {
-            supportUrl: String(config.public.discordInvite ?? '')
-        };
     },
     async asyncData() {
         const requestFetch = useRequestFetch();
@@ -43,7 +38,8 @@ export default defineNuxtComponent({
                 discord,
                 username: response.account.username ?? '',
                 needsLogin: false,
-                isUnavailable: false
+                isUnavailable: false,
+                isDeleted: false
             };
         } catch (error) {
             const status = errorStatus(error);
@@ -52,7 +48,8 @@ export default defineNuxtComponent({
                 discord: null,
                 username: '',
                 needsLogin: status === 401,
-                isUnavailable: status !== 401
+                isUnavailable: status !== 401,
+                isDeleted: false
             };
         }
     },
@@ -74,7 +71,15 @@ export default defineNuxtComponent({
             newPassword: '',
             confirmation: '',
             isChangingPassword: false,
-            passwordError: ''
+            passwordError: '',
+            exportPassword: '',
+            exportError: '',
+            isExporting: false,
+            deletePassword: '',
+            deleteConfirmation: '',
+            deleteError: '',
+            isDeleting: false,
+            isDeleted: false
         };
     },
     computed: {
@@ -355,6 +360,121 @@ export default defineNuxtComponent({
             } finally {
                 this.isChangingPassword = false;
             }
+        },
+        async handleExportSubmit(): Promise<void> {
+            if (this.isExporting) {
+                return;
+            }
+
+            this.exportError = '';
+
+            if (!this.exportPassword) {
+                this.exportError = 'Informe a senha atual.';
+                return;
+            }
+
+            this.isExporting = true;
+
+            try {
+                const report = await $fetch<AccountDataExport>('/api/conta/dados', {
+                    method: 'POST',
+                    body: { currentPassword: this.exportPassword }
+                });
+
+                const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+                const objectUrl = URL.createObjectURL(blob);
+
+                try {
+                    const usernameSegment = (this.account?.username ?? report.account.username ?? '')
+                        .toLowerCase()
+                        .replace(/[^a-z0-9_]+/g, '_')
+                        .replace(/^_+|_+$/g, '')
+                        .slice(0, 32)
+                        .replace(/_+$/g, '');
+                    const exportedDate = report.exportedAt.slice(0, 10);
+                    const datePart = /^\d{4}-\d{2}-\d{2}$/.test(exportedDate)
+                        ? exportedDate
+                        : new Date().toISOString().slice(0, 10);
+                    const link = document.createElement('a');
+                    link.href = objectUrl;
+                    link.download = `kami-dados-${usernameSegment.length > 0 ? usernameSegment : 'conta'}-${datePart}.json`;
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                } finally {
+                    URL.revokeObjectURL(objectUrl);
+                }
+
+                this.exportPassword = '';
+                notify.success('RELATÓRIO BAIXADO.');
+            } catch (error) {
+                const status = errorStatus(error);
+
+                if (status === 400 || status === 429) {
+                    this.exportError =
+                        serverErrorMessage(error) ??
+                        'Não foi possível gerar o relatório. Tente novamente em instantes.';
+                } else {
+                    this.exportError = 'Não foi possível gerar o relatório. Tente novamente em instantes.';
+                }
+            } finally {
+                this.isExporting = false;
+            }
+        },
+        async handleDeleteSubmit(): Promise<void> {
+            if (this.isDeleting) {
+                return;
+            }
+
+            this.deleteError = '';
+
+            if (!this.deletePassword) {
+                this.deleteError = 'Informe a senha atual.';
+                return;
+            }
+
+            if (this.deleteConfirmation !== 'EXCLUIR') {
+                this.deleteError = 'Digite EXCLUIR para confirmar.';
+                return;
+            }
+
+            this.isDeleting = true;
+
+            try {
+                await $fetch<AccountDeleteResponse>('/api/conta/excluir', {
+                    method: 'POST',
+                    body: { currentPassword: this.deletePassword, confirmation: this.deleteConfirmation }
+                });
+
+                this.stopDiscordPolling();
+                this.account = null;
+                this.discord = null;
+                this.username = '';
+                this.discordCode = '';
+                this.discordCommand = '';
+                this.discordError = '';
+                this.currentPassword = '';
+                this.newPassword = '';
+                this.confirmation = '';
+                this.exportPassword = '';
+                this.exportError = '';
+                this.deletePassword = '';
+                this.deleteConfirmation = '';
+                this.deleteError = '';
+                this.isDeleted = true;
+                notify.success('CONTA EXCLUÍDA.');
+            } catch (error) {
+                const status = errorStatus(error);
+
+                if (status === 400 || status === 429) {
+                    this.deleteError =
+                        serverErrorMessage(error) ?? 'Não foi possível excluir a conta. Tente novamente em instantes.';
+                } else {
+                    this.deleteError = 'Não foi possível excluir a conta. Tente novamente em instantes.';
+                }
+            } finally {
+                this.isDeleting = false;
+            }
         }
     },
     mounted() {
@@ -378,7 +498,22 @@ export default defineNuxtComponent({
         </header>
 
         <KamiEmptyState
-            v-if="needsLogin"
+            v-if="isDeleted"
+            title="CONTA EXCLUÍDA"
+            description="Seus dados foram removidos do Kami. Logs técnicos de acesso podem permanecer por até 90 dias; mensagens no Discord e backups seguem políticas próprias."
+        >
+            <template #action>
+                <KamiButton
+                    variant="primary"
+                    to="/"
+                >
+                    IR PARA O INÍCIO
+                </KamiButton>
+            </template>
+        </KamiEmptyState>
+
+        <KamiEmptyState
+            v-else-if="needsLogin"
             title="SESSÃO EXPIRADA"
             description="Entre novamente para acessar as configurações."
         >
@@ -759,30 +894,151 @@ export default defineNuxtComponent({
                 </div>
             </KamiPanel>
 
-            <KamiPanel
-                id="config-exclusao-conta"
-                label="EXCLUSÃO DE CONTA"
-                code="SUPORTE"
-            >
-                <p class="site-prosa">
-                    Quer apagar sua conta do Kami? Por enquanto, o pedido precisa ser feito manualmente no servidor de
-                    suporte no Discord.
-                </p>
-                <p class="site-config__discord-aviso">
-                    A exclusão remove a conta e os dados vinculados. Um fluxo pelo próprio site será adicionado
-                    futuramente; até lá, o suporte confirma a identidade antes de apagar.
-                </p>
-                <div class="site-config__discord-acoes">
-                    <KamiButton
-                        v-if="supportUrl"
-                        :href="supportUrl"
-                        external
-                        variant="danger"
-                    >
-                        PEDIR EXCLUSÃO NO SUPORTE
-                    </KamiButton>
-                </div>
-            </KamiPanel>
+            <div class="site-config__grade">
+                <KamiPanel
+                    id="config-meus-dados"
+                    label="MEUS DADOS"
+                    code="PRIVACIDADE"
+                >
+                    <div class="site-config__privacidade">
+                        <p class="site-prosa">
+                            Baixe um relatório JSON com dados da conta, fichas, macros, vínculos, sessões (metadados),
+                            configurações e registros de atividade.
+                        </p>
+                        <p class="site-prosa">
+                            Senhas, hashes de sessão e tokens e senhas de fichas não entram no relatório. Logs técnicos
+                            de acesso podem permanecer no logger remoto por até 90 dias.
+                        </p>
+
+                        <form
+                            class="site-config__form"
+                            @submit.prevent="handleExportSubmit"
+                        >
+                            <div class="kami-field">
+                                <label
+                                    class="kami-field__label kami-field__label--required"
+                                    for="config-export-senha"
+                                >
+                                    SENHA ATUAL
+                                </label>
+                                <input
+                                    id="config-export-senha"
+                                    v-model="exportPassword"
+                                    class="kami-input"
+                                    type="password"
+                                    name="exportPassword"
+                                    autocomplete="current-password"
+                                    required
+                                    :disabled="isExporting"
+                                    :aria-invalid="Boolean(exportError)"
+                                    :aria-describedby="exportError ? 'config-export-erro' : undefined"
+                                />
+                            </div>
+
+                            <p
+                                v-if="exportError"
+                                id="config-export-erro"
+                                class="kami-field__error"
+                                role="alert"
+                            >
+                                {{ exportError }}
+                            </p>
+
+                            <KamiButton
+                                variant="primary"
+                                type="submit"
+                                :disabled="isExporting"
+                            >
+                                {{ isExporting ? 'GERANDO RELATÓRIO...' : 'BAIXAR MEUS DADOS' }}
+                            </KamiButton>
+                        </form>
+                    </div>
+                </KamiPanel>
+
+                <KamiPanel
+                    id="config-exclusao-conta"
+                    label="EXCLUSÃO DE CONTA"
+                    code="DADOS"
+                >
+                    <div class="site-config__privacidade">
+                        <p class="site-prosa">
+                            A exclusão remove conta, fichas, macros, configurações, vínculos, sessões, códigos e
+                            registros no banco do Kami. <strong>Não há como desfazer.</strong>
+                        </p>
+                        <p class="site-prosa">
+                            Logs técnicos de acesso podem permanecer no logger remoto por até 90 dias; mensagens já
+                            enviadas no Discord e backups seguem as políticas desses serviços. Consulte a
+                            <NuxtLink to="/privacidade">POLÍTICA DE PRIVACIDADE</NuxtLink>.
+                        </p>
+
+                        <form
+                            class="site-config__form"
+                            @submit.prevent="handleDeleteSubmit"
+                        >
+                            <div class="kami-field">
+                                <label
+                                    class="kami-field__label kami-field__label--required"
+                                    for="config-delete-senha"
+                                >
+                                    SENHA ATUAL
+                                </label>
+                                <input
+                                    id="config-delete-senha"
+                                    v-model="deletePassword"
+                                    class="kami-input"
+                                    type="password"
+                                    name="deletePassword"
+                                    autocomplete="current-password"
+                                    required
+                                    :disabled="isDeleting"
+                                    :aria-invalid="Boolean(deleteError)"
+                                    :aria-describedby="deleteError ? 'config-delete-erro' : undefined"
+                                />
+                            </div>
+
+                            <div class="kami-field">
+                                <label
+                                    class="kami-field__label kami-field__label--required"
+                                    for="config-delete-confirmacao"
+                                >
+                                    DIGITE EXCLUIR PARA CONFIRMAR
+                                </label>
+                                <input
+                                    id="config-delete-confirmacao"
+                                    v-model="deleteConfirmation"
+                                    class="kami-input"
+                                    type="text"
+                                    name="deleteConfirmation"
+                                    autocomplete="off"
+                                    placeholder="EXCLUIR"
+                                    maxlength="20"
+                                    required
+                                    :disabled="isDeleting"
+                                    :aria-invalid="Boolean(deleteError)"
+                                    :aria-describedby="deleteError ? 'config-delete-erro' : undefined"
+                                />
+                            </div>
+
+                            <p
+                                v-if="deleteError"
+                                id="config-delete-erro"
+                                class="kami-field__error"
+                                role="alert"
+                            >
+                                {{ deleteError }}
+                            </p>
+
+                            <KamiButton
+                                variant="danger"
+                                type="submit"
+                                :disabled="isDeleting"
+                            >
+                                {{ isDeleting ? 'EXCLUINDO...' : 'EXCLUIR MINHA CONTA' }}
+                            </KamiButton>
+                        </form>
+                    </div>
+                </KamiPanel>
+            </div>
         </template>
     </div>
 </template>

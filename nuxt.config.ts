@@ -36,6 +36,7 @@ export default defineNuxtConfig({
             link: [
                 { rel: 'icon', type: 'image/png', href: '/marca/favicon.png' },
                 { rel: 'apple-touch-icon', href: '/marca/favicon.png' },
+                { rel: 'manifest', href: '/manifest.json' },
                 {
                     rel: 'preload',
                     as: 'font',

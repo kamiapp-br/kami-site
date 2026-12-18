@@ -1,0 +1,19 @@
+# Kami
+
+> Kami é um bot de Discord e uma plataforma web para criar, organizar e compartilhar fichas de personagem de RPG, rolar dados e manter as fichas atualizadas durante as sessões.
+
+## Páginas principais
+
+- [Início](https://kamiapp.com.br/): apresentação do Kami e estatísticas públicas.
+- [Termos de Uso](https://kamiapp.com.br/termos)
+- [Política de Privacidade](https://kamiapp.com.br/privacidade)
+- [Terms of Use](https://kamiapp.com.br/terms)
+- [Privacy Policy](https://kamiapp.com.br/privacy)
+- [Sitemap](https://kamiapp.com.br/sitemap.xml)
+
+## Recursos
+
+- Fichas de personagem com seções, atributos, textos, números, imagens, listas, barras, status e tabelas.
+- Fichas públicas compartilhadas por link, com senha opcional.
+- Integração com o Discord: vínculo de conta, fichas ao vivo (IRT) e sincronização em tempo real.
+- Suporte pelo servidor do Discord em https://kamiapp.com.br/suporte

@@ -88,6 +88,7 @@ test('o envio válido mostra a confirmação genérica de recuperação', async 
     await expect(page.getByRole('status')).toHaveText(
         'Se o e-mail estiver cadastrado, enviaremos as instruções para redefinir a senha.'
     );
+    await expect(page.getByText(/pastas de spam e lixo eletrônico/)).toBeVisible();
     expect(receivedBody).toEqual({ email: 'recuperacao-ui@example.com' });
     await expect(page.getByRole('button', { name: 'ENVIAR NOVAMENTE' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'VOLTAR PARA ENTRAR' })).toHaveAttribute('href', '/entrar');

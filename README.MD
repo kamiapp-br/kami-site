@@ -16,7 +16,8 @@ release `6.2.0` aguarda migração no `kami_prod`, revisão jurídica e promoç�
 - Vitest para unidade e Playwright para fumaça;
 - deploy em duas VPS com PM2, Nginx e Cloudflare.
 
-O plano completo, incluindo as entregas D0-D5, está em [PLANEJAMENTO.md](PLANEJAMENTO.md).
+O guia de normas de arquitetura e código está em [docs/padroes-de-projeto.md](docs/padroes-de-projeto.md).
+O estado das entregas (D0–D5), próximos passos e pendências fica em [docs/roadmap.md](docs/roadmap.md).
 
 ## O que existe hoje
 
@@ -38,7 +39,7 @@ O plano completo, incluindo as entregas D0-D5, está em [PLANEJAMENTO.md](PLANEJ
 - Concorrência por `last_use`: duas abas não sobrescrevem uma à outra; o conflito oferece recarregar.
 - `/ao-vivo` para as fichas vinculadas ao Discord (`irt_sheets`), editáveis no site; o bot ativo sincroniza as mensagens e recupera edições perdidas a cada 30s.
 - `/macros` somente leitura, com aviso de que o editor está em desenvolvimento.
-- `/configuracoes` com username, troca de senha e vínculo/merge da conta do Discord.
+- `/configuracoes` com username, troca de senha, vínculo/merge da conta do Discord, download do relatório de dados e exclusão da conta (LGPD) mediante senha e confirmação.
 - Excluir uma ficha IRT remove os vínculos `irt_sheets` automaticamente; não é preciso desativar as mensagens no Discord antes.
 - Ficha pública na mesma URL do editor, com `noindex`, senha opcional e cookie de acesso; `/ficha/:userId/:sheetName` e `/fichas/:id` redirecionam para a URL canônica.
 - Vínculo de conta do Discord: o site gera um código, o bot valida com `/vincular <código>` e o site confirma o merge; fichas, IRT, configurações e flags da conta do bot passam para a conta do site, que fica como única sobrevivente.

@@ -11,3 +11,10 @@ export class InvalidCurrentPasswordError extends Error {
         this.name = 'InvalidCurrentPasswordError';
     }
 }
+
+export class AccountNotFoundError extends Error {
+    constructor() {
+        super('Conta não encontrada');
+        this.name = 'AccountNotFoundError';
+    }
+}

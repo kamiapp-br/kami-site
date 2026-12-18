@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'socket.io';
 import { REALTIME_SERVICE_ROOMS } from '~~/shared/constants/realtime';
 import type {
+    AbuseBlocklistChange,
     ClientToServerEvents,
     InterServerEvents,
     RealtimeSocketData,
@@ -114,6 +115,29 @@ function emitSheetEvent(event: SheetRealtimeEvent, isPublic = false): boolean {
             event_id: event.id,
             event_type: event.type,
             sheet_id: event.resourceId
+        });
+        return false;
+    }
+}
+
+/**
+ * Propaga uma mudança da blocklist de abuso apenas para as outras instâncias
+ * do Socket.IO (sem emitir para clientes ou salas).
+ */
+export function emitAbuseBlocklistChanged(change: AbuseBlocklistChange): boolean {
+    const server = realtimeServer;
+
+    if (!server) {
+        return false;
+    }
+
+    try {
+        server.serverSideEmit('abuse.blocklist.changed', change);
+        return true;
+    } catch (error) {
+        logger.warn('Falha ao propagar mudança da blocklist de abuso', {
+            event: 'realtime.abuse_blocklist.failed',
+            error
         });
         return false;
     }

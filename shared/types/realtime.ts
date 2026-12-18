@@ -81,7 +81,14 @@ export interface ClientToServerEvents {
     'public-sheet.unsubscribe': (payload: SheetSubscribePayload) => void;
 }
 
-export interface InterServerEvents {}
+export interface AbuseBlocklistChange {
+    ipHash: string;
+    blockedUntil: string | null;
+}
+
+export interface InterServerEvents {
+    'abuse.blocklist.changed': (change: AbuseBlocklistChange) => void;
+}
 
 export interface RealtimeSocketData {
     kind: 'user' | 'public' | 'service';

@@ -81,4 +81,14 @@ describe('serviço de conta', () => {
         await expect(service.changePassword(42, 'atual', 'nova')).rejects.toBeInstanceOf(InvalidCurrentPasswordError);
         expect(updatePassword).not.toHaveBeenCalled();
     });
+
+    it('trata erro na comparação da senha atual como senha incorreta', async () => {
+        const { service, compare, hash, updatePassword } = createService();
+        compare.mockRejectedValue(new Error('bcrypt falhou'));
+
+        await expect(service.verifyCurrentPassword(42, 'atual')).rejects.toBeInstanceOf(InvalidCurrentPasswordError);
+        await expect(service.changePassword(42, 'atual', 'nova')).rejects.toBeInstanceOf(InvalidCurrentPasswordError);
+        expect(hash).not.toHaveBeenCalled();
+        expect(updatePassword).not.toHaveBeenCalled();
+    });
 });

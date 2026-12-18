@@ -177,6 +177,28 @@ export function resetPasswordChange(userId: number): void {
     passwordChangeLimiter.reset(`user:${userId}`);
 }
 
+export const ACCOUNT_EXPORT_LIMIT = 5;
+export const ACCOUNT_EXPORT_WINDOW_MS = 60 * 60 * 1000;
+export const accountExportLimiter = createRateLimiter({
+    limit: ACCOUNT_EXPORT_LIMIT,
+    windowMs: ACCOUNT_EXPORT_WINDOW_MS
+});
+
+export function consumeAccountExport(userId: number): RateLimitResult {
+    return accountExportLimiter.consume(`user:${userId}`);
+}
+
+export const ACCOUNT_DELETE_LIMIT = 5;
+export const ACCOUNT_DELETE_WINDOW_MS = 15 * 60 * 1000;
+export const accountDeleteLimiter = createRateLimiter({
+    limit: ACCOUNT_DELETE_LIMIT,
+    windowMs: ACCOUNT_DELETE_WINDOW_MS
+});
+
+export function consumeAccountDelete(userId: number): RateLimitResult {
+    return accountDeleteLimiter.consume(`user:${userId}`);
+}
+
 export const SHEET_WRITE_LIMIT = 300;
 export const SHEET_WRITE_WINDOW_MS = 60 * 1000;
 

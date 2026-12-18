@@ -15,6 +15,7 @@ import { findPublicSheetAccessById } from '../services/public-sheet.service';
 import { SESSION_COOKIE_NAME, sessionService } from '../services/session.service';
 import { sheetService } from '../services/sheet.service';
 import { setRealtimeServer, type RealtimeServer } from '../services/realtime.service';
+import { applyPersistentBlockChange } from '../services/abuse-block.service';
 import { getConfig } from '../utils/config';
 import { getDatabasePool } from '../utils/database';
 import { logger } from '../logs';
@@ -78,6 +79,9 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
     io.bind(engine);
     io.adapter(createAdapter(getDatabasePool()));
     setRealtimeServer(io);
+    io.on('abuse.blocklist.changed', payload => {
+        applyPersistentBlockChange(payload);
+    });
 
     io.use(async (socket, next) => {
         const serviceHeader = socket.handshake.headers[REALTIME_SERVICE_HEADER];

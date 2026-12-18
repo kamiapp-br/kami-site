@@ -13,6 +13,8 @@ const BODY_CAPTURE_DENY = new Set([
     '/api/auth/reset-password',
     '/api/auth/reset-password/validate',
     '/api/conta/senha',
+    '/api/conta/dados',
+    '/api/conta/excluir',
     '/api/conta/discord/codigo',
     '/api/internal/discord/claim',
     '/api/suporte/reportar'

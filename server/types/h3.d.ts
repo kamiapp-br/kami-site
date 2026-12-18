@@ -9,6 +9,10 @@ declare module 'h3' {
         };
         log?: RequestLogContext;
         securityNonce?: string;
+        abuse?: {
+            suppressed: boolean;
+            reason: 'scanner' | 'temp_block' | 'persistent_block' | 'rate_limited' | 'not_found';
+        };
     }
 }
 
