@@ -51,9 +51,11 @@ O **site** é dono do schema Prisma e das migrations a partir da D2. O históric
 fica em `prisma/migrations/` e foi copiado do bot preservando nomes e checksums,
 para que a tabela `_prisma_migrations` existente reconheça o histórico.
 
-O runtime continua com a role **`kami_app`**, sem DDL. As migrations usam uma
-role separada com DDL, configurada em `MIGRATION_DATABASE_URL` e usada apenas no
-passo de deploy. A aplicação nunca recebe essa URL.
+O runtime continua com uma role só de DML, sem DDL. Em produção as roles atuais
+são **`kami_prod`** (runtime) e **`kami_prod_migration`** (migração); os exemplos
+abaixo usam `kami_app`/`kami_migrator` como nomes genéricos de desenvolvimento.
+As migrations usam a role com DDL configurada em `MIGRATION_DATABASE_URL` e usada
+apenas no passo de deploy. A aplicação nunca recebe essa URL.
 
 Antes da primeira migration nova, valide o baseline:
 
@@ -91,8 +93,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     users,
     sheets,
     irt_sheets,
-    servers_config,
     macros,
+    users_config,
+    blocked_users,
+    announcements_seen,
+    logs,
+    servers_config,
     site_sessions,
     socket_io_attachments,
     site_sync_codes,
@@ -112,9 +118,9 @@ transfira a ownership das tabelas existentes antes do primeiro `db:migrate`.
 Regras:
 
 - nunca use superusuário no site;
-- `kami_app` não recebe DDL; `kami_migrator` não é usado pelo runtime;
-- `DELETE` em `users` não é concedido sem o fluxo de exclusão acordado com o bot;
-- toda tabela nova entra em `prisma/migrations/` e recebe GRANT para `kami_app`;
+- a role de runtime (em produção `kami_prod`; em dev/local `kami_app`) não recebe DDL; a role de migração não é usada pelo runtime;
+- `DELETE` em `users` fica restrito ao fluxo de mesclagem e à exclusão de conta do próprio usuário em `/configuracoes` (mediante senha e confirmação); confirme na migration de grants que a role de runtime efetiva (`kami_prod`/`kami_app`) tem DML nas tabelas apagadas pela exclusão;
+- toda tabela nova entra em `prisma/migrations/` e recebe GRANT para a role de runtime efetiva (o bloco `DO` das migrations novas deve cobrir `kami_app` e `kami_prod` quando existirem);
 - mudanças em tabelas compartilhadas (`users`, `sheets`, `macros`) são coordenadas com o bot;
 - o bot mantém o schema como espelho e não roda mais migrations;
 - o site conecta em `127.0.0.1:5432` (HAProxy) e não conhece a topologia do cluster.
@@ -396,8 +402,8 @@ depois, o logout deve devolver `204` e o `/painel` deve voltar a redirecionar.
 
 A fumaça da D2.1 acrescenta `/cadastrar` em `200` e um cadastro real com username
 e e-mail descartáveis. A conta fica ativa imediatamente, sem verificação de e-mail;
-como a exclusão de conta ainda não está implementada, remova a conta de teste pelo
-banco depois.
+remova a conta de teste pela exclusão de conta em `/configuracoes` (senha + `EXCLUIR`)
+ou, se necessário, pelo banco.
 
 A fumaça da D2.4 acrescenta `/esqueci-senha` e `/redefinir-senha` em `200`, com
 `noindex` no HTML/`X-Robots-Tag` e `cache-control: private, no-store`. Sem

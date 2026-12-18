@@ -58,7 +58,7 @@ export function createAccountService(dependencies: Partial<AccountDependencies> 
         return toAccount(row);
     }
 
-    async function changePassword(userId: number, currentPassword: string, newPassword: string): Promise<void> {
+    async function verifyCurrentPassword(userId: number, currentPassword: string): Promise<void> {
         const row = await findPassword(userId);
 
         if (!row || !row.password) {
@@ -76,12 +76,16 @@ export function createAccountService(dependencies: Partial<AccountDependencies> 
         if (!isValid) {
             throw new InvalidCurrentPasswordError();
         }
+    }
+
+    async function changePassword(userId: number, currentPassword: string, newPassword: string): Promise<void> {
+        await verifyCurrentPassword(userId, currentPassword);
 
         const passwordHash = await hash(newPassword);
         await updatePassword(userId, passwordHash);
     }
 
-    return { changeUsername, changePassword };
+    return { changeUsername, changePassword, verifyCurrentPassword };
 }
 
 export const accountService = createAccountService();

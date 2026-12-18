@@ -1349,6 +1349,14 @@
     color: var(--kami-text);
 }
 
+.site-auth__dica {
+    margin: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--kami-text-muted);
+}
+
 .site-auth__suporte {
     display: flex;
     flex-direction: column;
@@ -5757,4 +5765,18 @@ button.site-sheetview__status-chip:hover {
     .site-faq__sinal::after {
         transition: none;
     }
+}
+
+/* --- Configurações: privacidade e exclusão de conta (LGPD) ------------------ */
+
+.site-config__privacidade {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    min-width: 0;
+}
+
+.site-config__privacidade .site-prosa {
+    margin: 0;
 }

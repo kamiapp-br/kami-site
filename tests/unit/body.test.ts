@@ -34,6 +34,11 @@ describe('logs/body', () => {
     it('só captura APIs JSON fora da deny list', () => {
         expect(shouldCaptureHttpPayloads('/api/fichas/10')).toBe(true);
         expect(shouldCaptureHttpPayloads('/api/fichas/10/')).toBe(true);
+        expect(shouldCaptureHttpPayloads('/api/conta')).toBe(true);
+        expect(shouldCaptureHttpPayloads('/api/conta/dados')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/conta/dados/')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/conta/excluir')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/conta/excluir/')).toBe(false);
         expect(shouldCaptureHttpPayloads('/api/auth/login')).toBe(false);
         expect(shouldCaptureHttpPayloads('/api/auth/register')).toBe(false);
         expect(shouldCaptureHttpPayloads('/api/auth/forgot-password')).toBe(false);

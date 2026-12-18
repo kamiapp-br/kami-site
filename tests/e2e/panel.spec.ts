@@ -184,15 +184,16 @@ test('as páginas internas do painel carregam com noindex', async ({ page }) => 
     await expect(page.locator('#config-senha-nova')).toBeVisible();
     await expect(page.locator('#config-senha-confirmacao')).toBeVisible();
 
-    const deleteAccountLink = page.getByRole('link', { name: /PEDIR EXCLUSÃO NO SUPORTE/ });
-
-    await expect(page.locator('#config-exclusao-conta')).toContainText('manualmente no servidor de suporte');
-    await expect(deleteAccountLink).toBeVisible();
-    await expect(deleteAccountLink).toHaveAttribute('href', /^https:\/\/discord\.gg\//);
-    await expect(deleteAccountLink).toHaveAttribute('target', '_blank');
+    await expect(page.locator('#config-export-senha')).toBeVisible();
+    await expect(page.locator('#config-delete-senha')).toBeVisible();
+    await expect(page.locator('#config-delete-confirmacao')).toBeVisible();
+    await expect(page.locator('#config-meus-dados')).toContainText('BAIXAR MEUS DADOS');
+    await expect(page.locator('#config-exclusao-conta')).toContainText('Não há como desfazer.');
 
     const panelHeights = await page
-        .locator('.site-config__grade .kami-panel')
+        .locator('.site-config__grade')
+        .first()
+        .locator('.kami-panel')
         .evaluateAll(panels => panels.map(panel => panel.getBoundingClientRect().height));
 
     expect(panelHeights).toHaveLength(2);

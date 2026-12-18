@@ -34,12 +34,15 @@ export function isSameOriginValues(values: OriginValues): boolean {
 }
 
 export function assertSameOrigin(event: H3Event): void {
-    const valid = isSameOriginValues({
-        origin: getRequestHeader(event, 'origin') ?? null,
-        referer: getRequestHeader(event, 'referer') ?? null,
-        host: getRequestHost(event, { xForwardedHost: true }) ?? '',
-        protocol: getRequestProtocol(event, { xForwardedProto: true }) ?? ''
-    });
+    const protocol = getRequestProtocol(event, { xForwardedProto: true }) ?? '';
+    const valid =
+        protocol.length > 0 &&
+        isSameOriginValues({
+            origin: getRequestHeader(event, 'origin') ?? null,
+            referer: getRequestHeader(event, 'referer') ?? null,
+            host: getRequestHost(event) ?? '',
+            protocol
+        });
 
     if (!valid) {
         throw createError({

@@ -1,4 +1,5 @@
 import type { NitroApp } from 'nitropack';
+import { cleanupInactiveAbuseBlocks } from '../services/abuse-block.service';
 import { passwordResetService } from '../services/password-reset.service';
 import { logger } from '../logs';
 
@@ -9,6 +10,15 @@ async function runCleanup(): Promise<void> {
         await passwordResetService.cleanupExpiredData();
     } catch (error) {
         logger.warn('Falha ao limpar dados expirados', { event: 'app.cleanup.failed', error });
+    }
+
+    try {
+        await cleanupInactiveAbuseBlocks();
+    } catch (error) {
+        logger.warn('Falha ao limpar bloqueios de abuso inativos', {
+            event: 'abuse.blocklist.cleanup_failed',
+            error
+        });
     }
 }
 

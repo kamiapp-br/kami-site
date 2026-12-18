@@ -122,6 +122,10 @@ export default defineNuxtComponent({
                     >
                         Se o e-mail estiver cadastrado, enviaremos as instruções para redefinir a senha.
                     </p>
+                    <p class="site-auth__dica">
+                        Não encontrou a mensagem? Verifique também as pastas de spam e lixo eletrônico e marque o e-mail
+                        como confiável.
+                    </p>
                     <div class="site-auth__acoes">
                         <KamiButton
                             variant="default"

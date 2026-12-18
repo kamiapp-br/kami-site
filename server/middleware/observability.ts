@@ -75,7 +75,7 @@ export default defineEventHandler(async (event: H3Event) => {
         // Probes do HAProxy: o 200 saudável fica só no stdout (debug), fora do
         // logger remoto. Outro status continua indo ao remoto como incidente.
         const isHealthProbe = path === '/api/health' && status === 200;
-        const localOnly = isSessionProbe || isHealthProbe;
+        const localOnly = isSessionProbe || isHealthProbe || event.context.abuse?.suppressed === true;
 
         logger.logHttp({
             method: event.method,
