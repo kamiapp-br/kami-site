@@ -58,6 +58,8 @@ export interface HttpLogContext extends LogContext {
     status: number;
     execution_ms: number;
     request_id: string;
+    /** Classe limitada do User-Agent para telemetria (nunca o UA cru). */
+    ua_class?: string;
     /** Nível local; o remoto continua derivando do status HTTP. */
     level?: LogLevel;
     /** Mensagem local; o remoto não usa. */

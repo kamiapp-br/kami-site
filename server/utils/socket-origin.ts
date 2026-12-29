@@ -35,7 +35,7 @@ export function isAllowedSocketOrigin(headers: IncomingHttpHeaders): boolean {
     return isSameOriginValues({
         origin: firstHeader(headers.origin),
         referer: null,
-        host: firstHeader(headers['x-forwarded-host']) ?? firstHeader(headers.host) ?? '',
+        host: firstHeader(headers.host) ?? '',
         protocol: ''
     });
 }

@@ -46,8 +46,8 @@ model users {
   blocked_users      blocked_users[]
   irt_sheets         irt_sheets[]
   sheets             sheets[]
+  site_macros        site_macros[]
   user_config        users_config[]
-  macros             macros[]
   announcementsSeens announcements_seen[]
   site_sessions      site_sessions[]
   site_sync_codes    site_sync_codes[]
@@ -191,15 +191,19 @@ model sheets {
   @@index([user_id, sheet_name], name: "idx_sheets_user_sheet_name")
 }
 
-model macros {
-  id         Int      @id @default(autoincrement())
-  User       users    @relation(fields: [user_id], references: [id])
-  user_id    Int
-  macro_name String
-  macros     Json
-  last_use   DateTime @default(now()) @updatedAt @db.Timestamptz
-  is_public  Boolean  @default(false)
-  created_at DateTime @default(now())
+model site_macros {
+  id            Int      @id @default(autoincrement())
+  user_id       Int
+  macro_name    String
+  document      Json
+  is_public     Boolean  @default(false)
+  password_hash String?
+  last_use      DateTime @default(now()) @updatedAt @db.Timestamptz
+  created_at    DateTime @default(now()) @db.Timestamptz
+  user          users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, macro_name])
+  @@index([user_id])
 }
 
 // model campaings {

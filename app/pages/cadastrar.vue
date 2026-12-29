@@ -70,8 +70,18 @@ export default defineNuxtComponent({
                 return;
             }
 
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email.trim())) {
+                this.errorMessage = 'Informe um e-mail válido.';
+                return;
+            }
+
             if (this.password.length < 8) {
                 this.errorMessage = 'A senha precisa ter pelo menos 8 caracteres.';
+                return;
+            }
+
+            if (this.password.length > 256 || new TextEncoder().encode(this.password).length > 72) {
+                this.errorMessage = 'A senha deve ter no máximo 72 bytes.';
                 return;
             }
 
@@ -130,8 +140,14 @@ export default defineNuxtComponent({
                     adicionada em uma próxima etapa.
                 </p>
                 <p class="site-auth__nota">
-                    A conta do site pode ser vinculada à sua conta do Discord no futuro. Por enquanto, ela serve para
-                    entrar e acompanhar a área do jogador.
+                    Você pode vincular a sua conta do site à sua conta do Discord depois, em CONFIGURAÇÕES. Ela serve
+                    para entrar, montar fichas e macros e acompanhar a área do jogador.
+                </p>
+                <p class="site-auth__nota">
+                    <KamiTutorialLink
+                        to="/tutoriais/sua-conta"
+                        label="VEJA COMO FUNCIONA SUA CONTA"
+                    />
                 </p>
             </div>
 
@@ -244,7 +260,7 @@ export default defineNuxtComponent({
                         />
                     </div>
 
-                    <label class="site-auth__termos">
+                    <label class="site-auth__termos site-check-linha">
                         <input
                             v-model="acceptedTerms"
                             type="checkbox"

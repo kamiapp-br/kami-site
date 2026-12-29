@@ -1,4 +1,4 @@
-import type { SheetAttributes, SheetLayout } from '../../types/sheet';
+import type { SheetAttributes, SheetLayout, SheetMacroBinding } from '../../types/sheet';
 
 export interface StatItem {
     key: 'users' | 'activeUsers' | 'sheets' | 'interactions';
@@ -34,13 +34,25 @@ export interface FaqItem {
     answer: string;
 }
 
+export interface MacroHighlight {
+    code: string;
+    title: string;
+    text: string;
+}
+
+export interface MacroDemoButton {
+    tag: string;
+    name: string;
+    detail: string;
+}
+
 export const landing = {
     meta: {
         title: 'Kami - Fichas de RPG Personalizáveis',
         description:
-            'Crie e edite fichas de personagem no site, mantenha a ficha atualizada durante a sessão e, se quiser, use o bot do Discord para rolar dados e levar a ficha para a mesa.',
+            'Crie e edite fichas de personagem no site, guarde as jogadas em macros e mantenha a ficha atualizada durante a sessão. Se quiser, use o bot do Discord para rolar dados e levar a ficha para a mesa.',
         ogTitle: 'Kami - Fichas de RPG Personalizáveis',
-        ogDescription: 'Fichas personalizáveis no site, ficha ao vivo e o bot do Kami no Discord.'
+        ogDescription: 'Fichas personalizáveis, macros de dados, ficha ao vivo e o bot do Kami no Discord.'
     },
     topbar: {
         subtitle: 'FICHAS DE RPG PERSONALIZÁVEIS',
@@ -48,17 +60,20 @@ export const landing = {
         shortCta: 'ENTRAR',
         support: 'SUPORTE',
         links: [
+            { label: 'INÍCIO', href: '/' },
             { label: 'RECURSOS', href: '/#recursos' },
+            { label: 'MACROS', href: '/#macros' },
             { label: 'FICHA', href: '/#ficha' },
             { label: 'COMO FUNCIONA', href: '/#como-funciona' },
-            { label: 'PERGUNTAS', href: '/#perguntas' }
+            { label: 'PERGUNTAS', href: '/#perguntas' },
+            { label: 'TUTORIAIS', href: '/tutoriais' }
         ]
     },
     hero: {
         eyebrow: 'PARA A SUA MESA',
         titleLines: ['FICHAS DO SEU JEITO.', 'DO SITE PARA A MESA.'],
         description:
-            'Monte e mantenha a ficha do personagem no site, com atualizações em tempo real durante a sessão. Se quiser, o bot do Discord leva a ficha e as rolagens para a mesa.',
+            'Monte e mantenha a ficha do personagem no site, guarde as jogadas que se repetem em macros e atualize tudo em tempo real durante a sessão. Se quiser, o bot do Discord leva a ficha e as rolagens para a mesa.',
         note: 'GRATUITO · COMECE NO SITE',
         primaryCta: 'ENTRAR',
         secondaryCta: 'ADICIONAR O BOT'
@@ -81,24 +96,31 @@ export const landing = {
         meta: 'RECURSOS',
         title: 'Uma ficha que acompanha o ritmo da mesa.',
         description:
-            'Monte e mantenha a ficha no site, sem planilha paralela. O bot do Discord é opcional e leva as rolagens e a ficha ao vivo para a mesa.',
+            'Monte e mantenha a ficha no site, guarde jogadas em macros e viva a mesa sem planilha paralela. O bot do Discord é opcional e leva as rolagens e a ficha ao vivo para a mesa.',
         items: [
             {
                 code: '01',
                 label: 'FICHAS',
                 title: 'Monte a ficha que o seu sistema pede.',
-                text: 'Texto, número, imagem, lista, barra, status e tabela em seções livres. Se o seu sistema tem uma regra estranha, a ficha acompanha.',
-                details: ['TEXTO', 'NÚMERO', 'IMAGEM', 'LISTA', 'BARRA', 'STATUS', 'TABELA']
+                text: 'Texto, número, imagem, lista, barra, status, tabela e seção Macro em seções livres. Se o seu sistema tem uma regra estranha, a ficha acompanha.',
+                details: ['TEXTO', 'NÚMERO', 'IMAGEM', 'LISTA', 'BARRA', 'STATUS', 'TABELA', 'MACRO']
             },
             {
                 code: '02',
+                label: 'MACROS',
+                title: 'Guarde as jogadas em botões prontos.',
+                text: 'Crie macros com fórmula, blocos visuais ou código JSON, use dentro da ficha e execute no navegador. Também dá para compartilhar por link e acompanhar na ficha pública.',
+                details: ['FÓRMULA', 'BLOCOS', 'CÓDIGO JSON', 'LINK PÚBLICO']
+            },
+            {
+                code: '03',
                 label: 'DADOS NO DISCORD',
                 title: 'Role com o bot, sem sair da mesa.',
                 text: 'As rolagens acontecem pelo bot do Discord: expressões com soma, vantagem, desvantagem e comparadores. A ficha continua no site.',
                 details: ['2d6 + 3', 'VANTAGEM', 'COMPARADOR']
             },
             {
-                code: '03',
+                code: '04',
                 label: 'FICHA AO VIVO',
                 title: 'A ficha muda, a mesa acompanha.',
                 text: 'Compartilhe a ficha por link ou envie para o Discord pelo bot. As mudanças feitas no site aparecem na hora; pelo bot, são até três exibições sincronizadas por ficha.',
@@ -110,14 +132,6 @@ export const landing = {
             items: [
                 {
                     code: '01',
-                    state: 'active',
-                    status: 'EM DESENVOLVIMENTO',
-                    title: 'Macros',
-                    text: 'Salve as jogadas que se repetem como atalhos com nome. O macro guarda a expressão de dados e fica à mão na ficha do site, sem redigitar a fórmula a cada turno.',
-                    details: ['ROLAGENS SALVAS', 'ATALHOS NA FICHA']
-                },
-                {
-                    code: '02',
                     state: 'planned',
                     status: 'PLANEJADO',
                     title: 'Campanhas',
@@ -127,12 +141,53 @@ export const landing = {
             ] as RoadmapItem[]
         }
     },
+    macros: {
+        label: 'MACROS',
+        meta: 'NO SITE E NA FICHA',
+        title: 'As jogadas que se repetem, a um clique.',
+        description:
+            'Monte macros com fórmula, blocos visuais ou código JSON e coloque os botões dentro da ficha. A execução acontece no navegador, com resultado na hora e compartilhamento por link com senha opcional.',
+        highlights: [
+            {
+                code: '01',
+                title: 'FÓRMULA, BLOCOS OU CÓDIGO',
+                text: 'Comece por uma fórmula simples ou monte condições, repetições e mensagens no editor visual. Quem prefere código pode editar o JSON direto.'
+            },
+            {
+                code: '02',
+                title: 'DENTRO DA FICHA',
+                text: 'Adicione uma seção Macro à ficha e execute os botões no editor, no modo leitura ou na ficha pública, sem redigitar nada.'
+            },
+            {
+                code: '03',
+                title: 'COMPARTILHE COM A MESA',
+                text: 'Publique o macro por link, com ou sem senha, ou clone o macro de outra pessoa. Na ficha pública, o visitante acompanha a execução em tempo real.'
+            }
+        ] as MacroHighlight[],
+        actions: {
+            primary: { label: 'CRIAR MEU MACRO', to: '/entrar?redirecionar=%2Fmacros' },
+            secondary: { label: 'VER O TUTORIAL', to: '/tutoriais/seu-primeiro-macro' }
+        },
+        demo: {
+            label: 'EXEMPLO DE MACRO',
+            status: 'PÚBLICO',
+            name: 'Bola de fogo',
+            summary: '3 botões · fórmula e blocos',
+            buttons: [
+                { tag: 'FÓRMULA', name: 'Dano', detail: '8d6' },
+                { tag: 'FÓRMULA', name: 'Acerto', detail: '1d20 + 5' },
+                { tag: 'BLOCOS', name: 'Metade do dano', detail: 'SE passou · 8d6 / 2' }
+            ] as MacroDemoButton[],
+            result: { label: 'RESULTADO', value: '31', detail: '8d6 de dano' },
+            footer: 'FÓRMULA · BLOCOS · CÓDIGO JSON · LINK PÚBLICO'
+        }
+    },
     sample: {
         label: 'FICHA DE AMOSTRA',
         meta: 'AMOSTRA',
         tag: 'PERSONAGEM FICTÍCIO · DADOS DEMONSTRATIVOS',
         name: 'Lyra Voss',
-        footer: 'TEXTO · NÚMERO · IMAGEM · LISTA · BARRA · STATUS · TABELA',
+        footer: 'TEXTO · NÚMERO · IMAGEM · LISTA · BARRA · STATUS · TABELA · MACRO',
         attributes: {
             sections: [
                 {
@@ -291,6 +346,19 @@ export const landing = {
                             }
                         }
                     ]
+                },
+                {
+                    name: 'Magias',
+                    type: 6,
+                    position: 7,
+                    attributes: [
+                        {
+                            name: 'Macro',
+                            type: 7,
+                            position: 0,
+                            value: { macroId: 1 }
+                        }
+                    ]
                 }
             ]
         } as SheetAttributes,
@@ -317,9 +385,56 @@ export const landing = {
                 Condição: { columns: 3, span: 3 },
                 Inventário: { columns: 4, span: 4 },
                 Anotações: { columns: 12, span: 8 },
-                Perícias: { columns: 12, span: 12 }
+                Perícias: { columns: 12, span: 12 },
+                Magias: { columns: 12, span: 12 }
             }
-        } as SheetLayout
+        } as SheetLayout,
+        macroBindings: [
+            {
+                macroId: 1,
+                missing: false,
+                macro: {
+                    id: 1,
+                    name: 'Magias de Lyra',
+                    isPublic: true,
+                    hasPassword: false,
+                    updatedAt: '2026-12-22T12:00:00.000Z',
+                    document: {
+                        version: 1,
+                        buttons: [
+                            {
+                                id: 'demo-bola-de-fogo',
+                                name: 'Bola de fogo',
+                                formula: '8d6',
+                                blocks: [{ t: 'result', value: { t: 'roll', formula: '8d6' } }]
+                            },
+                            {
+                                id: 'demo-acerto',
+                                name: 'Acerto',
+                                formula: '1d20 + 5',
+                                blocks: [{ t: 'result', value: { t: 'roll', formula: '1d20 + 5' } }]
+                            },
+                            {
+                                id: 'demo-metade-dano',
+                                name: 'Metade do dano',
+                                blocks: [
+                                    { t: 'set_var', name: 'dano', value: { t: 'roll', formula: '8d6' } },
+                                    {
+                                        t: 'result',
+                                        value: {
+                                            t: 'math',
+                                            op: '/',
+                                            l: { t: 'var', name: 'dano' },
+                                            r: { t: 'num', v: 2 }
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            }
+        ] as SheetMacroBinding[]
     },
     howItWorks: {
         label: 'COMO FUNCIONA',
@@ -364,6 +479,10 @@ export const landing = {
             {
                 question: 'O que é a ficha ao vivo?',
                 answer: 'É a ficha que você edita no site e compartilha com a mesa. O link público abre no navegador e se atualiza em tempo real; pelo bot do Discord, a ficha também pode ser enviada e sincronizada, com até três exibições por ficha.'
+            },
+            {
+                question: 'O que são os macros?',
+                answer: 'São jogadas ou sequências salvas como botões com nome. Você cria o macro com fórmula, blocos visuais ou código JSON, usa dentro da ficha e pode compartilhar por link com senha opcional. A execução acontece no site e, na ficha pública, os visitantes acompanham em tempo real; o bot do Discord não executa macros.'
             },
             {
                 question: 'Minhas fichas ficam públicas?',

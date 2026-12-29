@@ -411,6 +411,11 @@ test('o modo leitura do dono edita barra, lista, descrição e status com salvam
         await editarLista.click();
         await expect(inventario.getByRole('button', { name: 'CONCLUIR', exact: true })).toBeVisible();
 
+        const addItem = inventario.locator('.site-sheetview__lista-add');
+
+        await expect(addItem.locator('svg.kami-icon')).toHaveCount(1);
+        await expect(addItem).toHaveText('ITEM');
+
         await inventario.getByRole('button', { name: 'Aumentar Corda' }).click();
 
         await expect(inventario.locator('.site-sheetview__quantidade')).toHaveText('×3');

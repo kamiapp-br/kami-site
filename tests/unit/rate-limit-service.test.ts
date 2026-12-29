@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { QueryResultRow } from 'pg';
 import type { Query } from '../../server/utils/database';
 import {
+    MACRO_ACCESS_GLOBAL_LIMIT,
     RATE_LIMIT_CLEANUP_BATCH_SIZE,
     blockRateLimitBuckets,
     checkRateLimitState,
     cleanupRateLimits,
+    consumeMacroAccessGlobal,
     consumeRateLimitBucket,
     emailRecipientBucket,
     nextUtcDayStart,
@@ -67,6 +69,26 @@ describe('operações da tabela rate_limits', () => {
         });
 
         expect(result).toEqual({ consumed: false, counter: null });
+    });
+
+    it('aplica teto global persistido por macro em janela fixa de 15 minutos', async () => {
+        const now = Date.parse('2026-12-15T12:07:30.000Z');
+        const runner = vi.fn().mockResolvedValue([{ counter: 1 }]);
+        const allowed = await consumeMacroAccessGlobal(7, runner, now);
+
+        expect(allowed).toEqual({ allowed: true, retryAfterSeconds: 0 });
+
+        const statement = runner.mock.calls[0]?.[0] as Query;
+
+        expect(statement.text).toContain('INSERT INTO rate_limits');
+        expect(statement.values).toContain('macro:access:global:7');
+        expect(statement.values).toContain('2026-12-15T12:00:00.000Z');
+        expect(statement.values).toContain(MACRO_ACCESS_GLOBAL_LIMIT);
+
+        runner.mockResolvedValueOnce([]);
+        const denied = await consumeMacroAccessGlobal(7, runner, now);
+
+        expect(denied).toEqual({ allowed: false, retryAfterSeconds: 450 });
     });
 
     it('pré-checa bloqueio e esgotamento sem incrementar', async () => {
@@ -135,6 +157,7 @@ describe('operações da tabela rate_limits', () => {
         const statement = runner.mock.calls[0]?.[0] as Query;
 
         expect(statement.text).toContain('password_reset:email:%');
+        expect(statement.text).toContain('macro:access:global:%');
         expect(statement.text).toContain("INTERVAL '48 hours'");
         expect(statement.text).toContain('FOR UPDATE SKIP LOCKED');
         expect(statement.text).toContain('DELETE FROM rate_limits');

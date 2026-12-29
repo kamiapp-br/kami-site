@@ -2,9 +2,11 @@ import type { QueryResultRow } from 'pg';
 import { hash as hashBcrypt } from 'bcryptjs';
 import SQL from 'sql-template-strings';
 import { SHEET_LIMIT_FREE } from '~~/shared/constants/sheet';
+import { normalizeStoredDocument } from '~~/shared/macros/program';
 import type {
     SheetAttributes,
     SheetDetail,
+    SheetMacroBinding,
     SheetQuota,
     SheetRenameInput,
     SheetSharingInput,
@@ -17,7 +19,7 @@ import {
     normalizeSheetLayout,
     sheetNameSchema
 } from '../schemas/sheet';
-import { query, queryOne, withTransaction } from '../utils/database';
+import { query, queryOne, withTransaction, type Query } from '../utils/database';
 import {
     emitSheetAccessChanged,
     emitSheetCreated,
@@ -52,6 +54,48 @@ export interface ExistingSheetRow extends QueryResultRow {
     id: number;
 }
 
+export interface SheetMacroLookupRow extends QueryResultRow {
+    id: number;
+    macro_name: string;
+    document: unknown;
+    is_public: boolean;
+    password_hash: string | null;
+    last_use: Date | string;
+}
+
+export interface SheetMacroProjectionOptions {
+    /**
+     * `true` para a visão pública da ficha: só inclui `document` de macros
+     * públicos e acessíveis (sem senha ou com cookie válido do macro).
+     */
+    publicView?: boolean;
+    /** Verifica o cookie `kami_macro_<id>` para macros públicos com senha. */
+    canAccessProtected?: (macroId: number, passwordHash: string | null) => boolean;
+}
+
+export interface SheetMacroExecutionInput {
+    sheetId: number;
+    sectionName: string;
+    macroId: number;
+    macroName: string;
+    buttonId: string;
+}
+
+export interface SheetMacroExecutionRow extends QueryResultRow {
+    id: number;
+    is_public: boolean;
+    macro_public: boolean | null;
+    matched: boolean;
+}
+
+export interface SheetMacroExecutionTarget {
+    id: number;
+    isPublic: boolean;
+    matched: boolean;
+}
+
+export type SheetMacroExecutionFinder = (statement: Query) => Promise<SheetMacroExecutionRow | null>;
+
 export interface IrtSheetRow extends QueryResultRow {
     channel_id: string;
     msg_id: string;
@@ -63,7 +107,7 @@ export interface SheetCountRow extends QueryResultRow {
 
 export interface UpdateSheetRecordInput {
     name: string;
-    attributes: unknown;
+    attributes: SheetAttributes;
     layout: unknown;
     version: string;
 }
@@ -134,6 +178,199 @@ export function toDetail(row: SheetRow): SheetDetail {
         attributes,
         layout: normalizeSheetLayout(row.sheet_layout, attributes.sections),
         ...(creatorName ? { creatorName } : {})
+    };
+}
+
+function collectMacroIds(attributes: SheetAttributes): number[] {
+    const ids: number[] = [];
+
+    for (const section of attributes.sections) {
+        if (section.type !== 6) {
+            continue;
+        }
+
+        const attribute = section.attributes.find(item => item.type === 7);
+
+        if (!attribute) {
+            continue;
+        }
+
+        const raw = attribute.value as unknown as { macroId?: unknown };
+        const macroId = Number(raw.macroId);
+
+        if (!Number.isInteger(macroId) || macroId < 0) {
+            continue;
+        }
+
+        if (!ids.includes(macroId)) {
+            ids.push(macroId);
+        }
+    }
+
+    return ids;
+}
+
+/**
+ * Resolve os documentos Macro referenciados nas seções `type: 6` da ficha.
+ * Consulta apenas macros do dono da ficha; ids inexistentes viram `missing`.
+ * Na projeção pública (`publicView`), macros privados ou com senha sem cookie
+ * válido viram `protected` sem documento nem metadados do documento.
+ */
+export async function resolveSheetMacros(
+    ownerUserId: number,
+    attributes: SheetAttributes,
+    options: SheetMacroProjectionOptions = {}
+): Promise<SheetMacroBinding[]> {
+    const macroIds = collectMacroIds(attributes);
+
+    if (macroIds.length === 0) {
+        return [];
+    }
+
+    const positiveIds = macroIds.filter(macroId => macroId > 0);
+    const rows =
+        positiveIds.length > 0
+            ? await query<SheetMacroLookupRow>(SQL`
+                  SELECT
+                      id,
+                      macro_name,
+                      document,
+                      is_public,
+                      password_hash,
+                      date_trunc('milliseconds', last_use) AS last_use
+                  FROM site_macros
+                  WHERE user_id = ${ownerUserId}
+                    AND id = ANY(${positiveIds}::int[])
+              `)
+            : [];
+    const byId = new Map(rows.map(row => [row.id, row]));
+
+    return macroIds.map(macroId => {
+        const row = byId.get(macroId);
+
+        if (!row) {
+            return { macroId, missing: true };
+        }
+
+        const isPublic = Boolean(row.is_public);
+        const hasPassword = Boolean(row.password_hash && row.password_hash.length > 0);
+        // O hash só existe aqui para a checagem do cookie; nunca é serializado.
+        const passwordHash = row.password_hash ?? null;
+
+        if (options.publicView) {
+            const accessible =
+                isPublic && (!hasPassword || Boolean(options.canAccessProtected?.(row.id, passwordHash)));
+
+            if (!accessible) {
+                return { macroId, missing: false, protected: true };
+            }
+        }
+
+        return {
+            macroId,
+            missing: false,
+            macro: {
+                id: row.id,
+                name: row.macro_name,
+                isPublic,
+                hasPassword,
+                document: normalizeStoredDocument(row.document),
+                updatedAt: toIso(row.last_use)
+            }
+        };
+    });
+}
+
+/** Anexa os documentos Macro resolvidos quando a ficha tem seção Macro. */
+export async function attachSheetMacros(
+    detail: SheetDetail,
+    options: SheetMacroProjectionOptions = {}
+): Promise<SheetDetail> {
+    if (!detail.attributes.sections.some(section => section.type === 6)) {
+        return detail;
+    }
+
+    const macros = await resolveSheetMacros(detail.userId, detail.attributes, options);
+
+    return { ...detail, macros };
+}
+
+/**
+ * Valida em uma consulta leve se o evento de execução pertence ao dono e se
+ * seção, atributo Macro, documento e botão conferem. Retorna null quando a
+ * ficha não existe para o usuário; `matched: false` quando os metadados divergem.
+ */
+export async function validateSheetMacroExecution(
+    ownerUserId: number,
+    input: SheetMacroExecutionInput,
+    findRow: SheetMacroExecutionFinder = statement => queryOne<SheetMacroExecutionRow>(statement)
+): Promise<SheetMacroExecutionTarget | null> {
+    const statement = SQL`
+        SELECT
+            s.id,
+            s.is_public,
+            (
+                SELECT m.is_public AND COALESCE(m.password_hash, '') = ''
+                FROM site_macros m
+                WHERE m.id = ${input.macroId}
+                  AND m.user_id = ${ownerUserId}
+                  AND m.macro_name = ${input.macroName}
+            ) AS macro_public,
+            (
+                EXISTS (
+                    SELECT 1
+                    FROM jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(s.attributes->'sections') = 'array' THEN s.attributes->'sections'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS sec
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(sec->'attributes') = 'array' THEN sec->'attributes'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS att
+                    WHERE sec->>'type' = '6'
+                      AND sec->>'name' = ${input.sectionName}
+                      AND att->>'type' = '7'
+                      AND att->'value'->>'macroId' = ${String(input.macroId)}
+                )
+                AND EXISTS (
+                    SELECT 1
+                    FROM site_macros m
+                    WHERE m.id = ${input.macroId}
+                      AND m.user_id = ${ownerUserId}
+                      AND m.macro_name = ${input.macroName}
+                      AND EXISTS (
+                          SELECT 1
+                          FROM jsonb_array_elements(
+                              CASE
+                                  WHEN jsonb_typeof(m.document->'buttons') = 'array' THEN m.document->'buttons'
+                                  ELSE '[]'::jsonb
+                              END
+                          ) AS btn
+                          WHERE btn->>'id' = ${input.buttonId}
+                      )
+                )
+            ) AS matched
+        FROM sheets s
+        WHERE s.id = ${input.sheetId}
+          AND s.user_id = ${ownerUserId}
+        LIMIT 1
+    `;
+    const row = await findRow(statement);
+
+    if (!row) {
+        return null;
+    }
+
+    return {
+        id: row.id,
+        // Política A também vale no realtime: só emitir para a sala pública
+        // quando a ficha é pública E o macro é público sem senha.
+        isPublic: Boolean(row.is_public) && Boolean(row.macro_public),
+        matched: Boolean(row.matched)
     };
 }
 
@@ -301,32 +538,54 @@ export function createSheetService(dependencies: Partial<SheetDependencies> = {}
     const updateSheetRecord =
         dependencies.updateSheetRecord ??
         ((userId: number, sheetId: number, input: UpdateSheetRecordInput) =>
-            queryOne<SheetRow>(SQL`
-                UPDATE sheets s
-                SET sheet_name = ${input.name},
-                    attributes = ${JSON.stringify(input.attributes)}::jsonb,
-                    sheet_layout = ${input.layout === null || input.layout === undefined ? null : JSON.stringify(input.layout)}::jsonb,
-                    legacy = FALSE,
-                    last_use = GREATEST(
-                        date_trunc('milliseconds', now()),
-                        date_trunc('milliseconds', s.last_use) + interval '1 millisecond'
-                    )
-                WHERE s.id = ${sheetId}
-                  AND s.user_id = ${userId}
-                  AND date_trunc('milliseconds', s.last_use) = ${input.version}::timestamptz
-                RETURNING
-                    s.id,
-                    s.user_id,
-                    s.sheet_name,
-                    s.sheet_password,
-                    s.is_public,
-                    s.legacy,
-                    s.attributes,
-                    s.sheet_layout,
-                    date_trunc('milliseconds', s.last_use) AS last_use,
-                    s.created_at,
-                    EXISTS (SELECT 1 FROM irt_sheets i WHERE i.sheet_id = s.id) AS is_live
-            `));
+            withTransaction(async client => {
+                const macroIds = collectMacroIds(input.attributes)
+                    .filter(macroId => macroId > 0)
+                    .sort((left, right) => left - right);
+
+                if (macroIds.length > 0) {
+                    // Serializa o PATCH com a exclusão de macro: o DELETE faz
+                    // FOR UPDATE na linha do macro e revalida referências depois.
+                    const lockStatement = SQL`
+                        SELECT id
+                        FROM site_macros
+                        WHERE user_id = ${userId}
+                          AND id = ANY(${macroIds}::int[])
+                        ORDER BY id
+                        FOR KEY SHARE
+                    `;
+                    await client.query(lockStatement.text, lockStatement.values);
+                }
+
+                const statement = SQL`
+                    UPDATE sheets s
+                    SET sheet_name = ${input.name},
+                        attributes = ${JSON.stringify(input.attributes)}::jsonb,
+                        sheet_layout = ${input.layout === null || input.layout === undefined ? null : JSON.stringify(input.layout)}::jsonb,
+                        legacy = FALSE,
+                        last_use = GREATEST(
+                            date_trunc('milliseconds', now()),
+                            date_trunc('milliseconds', s.last_use) + interval '1 millisecond'
+                        )
+                    WHERE s.id = ${sheetId}
+                      AND s.user_id = ${userId}
+                      AND date_trunc('milliseconds', s.last_use) = ${input.version}::timestamptz
+                    RETURNING
+                        s.id,
+                        s.user_id,
+                        s.sheet_name,
+                        s.sheet_password,
+                        s.is_public,
+                        s.legacy,
+                        s.attributes,
+                        s.sheet_layout,
+                        date_trunc('milliseconds', s.last_use) AS last_use,
+                        s.created_at,
+                        EXISTS (SELECT 1 FROM irt_sheets i WHERE i.sheet_id = s.id) AS is_live
+                `;
+                const result = await client.query<SheetRow>(statement.text, statement.values);
+                return result.rows[0] ?? null;
+            }));
     const renameSheetRecord =
         dependencies.renameSheetRecord ??
         ((userId: number, sheetId: number, input: RenameSheetRecordInput) =>

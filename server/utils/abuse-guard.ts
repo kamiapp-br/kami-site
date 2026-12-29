@@ -3,13 +3,14 @@ import {
     ABUSE_GENERIC_LIMIT,
     ABUSE_GENERIC_WINDOW_MS,
     ABUSE_LIMITER_MAX_ENTRIES,
+    ABUSE_NOT_FOUND_DISTINCT_LIMIT,
     ABUSE_NOT_FOUND_LIMIT,
     ABUSE_NOT_FOUND_WINDOW_MS,
     ABUSE_SCANNER_LIMIT,
     ABUSE_SCANNER_WINDOW_MS,
     ABUSE_TEMP_BLOCK_MS
 } from './abuse-limits';
-import { createRateLimiter, type RateLimiter } from './rate-limit';
+import { createRateLimiter, hashRateLimitKey, type RateLimiter } from './rate-limit';
 
 export type AbuseBlockReason = 'scanner' | 'not_found';
 export type AbuseDecisionAction = 'allow' | 'scanner' | 'blocked' | 'rate_limited';
@@ -21,6 +22,7 @@ export interface AbuseGuardLimits {
     scannerWindowMs: number;
     notFoundLimit: number;
     notFoundWindowMs: number;
+    notFoundDistinctLimit: number;
     tempBlockMs: number;
     maxEntries: number;
 }
@@ -46,7 +48,7 @@ export interface AbuseGuardOptions {
 }
 
 export interface AbuseGuard {
-    check(path: string | null, ipKey: string | null): AbuseDecision;
+    check(path: string | null, ipKey: string | null, method?: string | null): AbuseDecision;
     checkGenericOnly(ipKey: string | null, path: string | null): AbuseDecision;
     recordNotFound(ipKey: string | null, path: string): AbuseNotFoundResult;
     startBlock(ipKey: string, reason: AbuseBlockReason): boolean;
@@ -59,6 +61,7 @@ const defaultLimits: AbuseGuardLimits = {
     scannerWindowMs: ABUSE_SCANNER_WINDOW_MS,
     notFoundLimit: ABUSE_NOT_FOUND_LIMIT,
     notFoundWindowMs: ABUSE_NOT_FOUND_WINDOW_MS,
+    notFoundDistinctLimit: ABUSE_NOT_FOUND_DISTINCT_LIMIT,
     tempBlockMs: ABUSE_TEMP_BLOCK_MS,
     maxEntries: ABUSE_LIMITER_MAX_ENTRIES
 };
@@ -272,9 +275,79 @@ const excludedScannerPatterns = [
     /^\/api\/ficha\/\d+\/[^/]+(?:\/acesso)?\/?$/,
     /^\/api\/fichas\/por-nome\/[^/]+\/?$/,
     /^\/macro\/\d+\/[^/]+\/?$/,
+    /^\/api\/macro\/\d+\/[^/]+(?:\/acesso)?\/?$/,
     /^\/\.well-known(?:\/|$)/,
     /^\/configuracoes(?:\/|$)/
 ];
+
+const exactScannerPaths = new Set([
+    '/api/env',
+    '/api/config',
+    '/api/settings',
+    '/api/graphql',
+    '/api/env.js',
+    '/api/openapi.json',
+    '/api/swagger.json',
+    '/api/appsettings.json',
+    '/api/auth/appsettings.json',
+    '/api/auth/env.js',
+    '/env.js',
+    '/env.json',
+    '/appsettings.json',
+    '/openapi.json',
+    '/swagger.json',
+    '/settings.json',
+    '/secrets.json',
+    '/auth.json',
+    '/config/secrets.yml',
+    '/application.yml',
+    '/application.properties',
+    '/web.config',
+    '/license.txt',
+    '/docker-compose.yml',
+    '/docker-compose.prod.yml',
+    '/.vite/manifest.json',
+    '/asset-manifest.json',
+    '/mix-manifest.json',
+    '/build-manifest.json',
+    '/webpack-manifest.json',
+    '/ngsw.json',
+    '/sw.js',
+    '/.netrc',
+    '/.pypirc',
+    '/.dev.vars',
+    '/admin/controller/extension/extension',
+    '/sites/default/files',
+    '/files',
+    '/images',
+    '/uploads',
+    '/media/system/js/core.js'
+]);
+
+// Endpoints reais que só existem como POST/DELETE. GET/HEAD neles é sondagem
+// e segue para o 404 comum (não para a assinatura dura de scanner).
+const methodProbePaths = new Set([
+    '/api/auth/login',
+    '/api/auth/logout',
+    '/api/auth/register',
+    '/api/auth/forgot-password',
+    '/api/auth/reset-password',
+    '/api/auth/reset-password/validate',
+    '/api/suporte/reportar',
+    '/api/conta/senha',
+    '/api/conta/excluir',
+    '/api/conta/dados',
+    '/api/conta/discord/codigo',
+    '/api/conta/discord/confirmar'
+]);
+
+function stripTrailingSlash(path: string): string {
+    return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+}
+
+function canonicalAbusePath(path: string): string {
+    return stripTrailingSlash(normalizeAbusePath(path));
+}
 
 const traversalProbePattern = /(?:^|\/)\.\.(?:\/|$)/;
 
@@ -297,6 +370,9 @@ const ignoredAbuseExactPaths = [
     '/favicon.ico',
     '/robots.txt',
     '/sitemap.xml',
+    '/sitemaps.xml',
+    '/sitemap_index.xml',
+    '/.well-known/traffic-advice',
     '/socket.io',
     '/api/health',
     '/api/ready'
@@ -329,11 +405,30 @@ export function isScannerPath(rawPath: string): boolean {
         return false;
     }
 
+    if (exactScannerPaths.has(stripTrailingSlash(normalized))) {
+        return true;
+    }
+
     if (scannerPatterns.some(pattern => pattern.test(normalized))) {
         return true;
     }
 
     return rawEncodingProbePattern.test(rawPath.split('?')[0] ?? '');
+}
+
+/**
+ * GET/HEAD em endpoints que só existem para mutação (POST/DELETE) é sondagem.
+ * Nunca inclui rotas com GET legítimo como `/api/auth/session`, `/api/conta`
+ * e `/api/conta/discord`.
+ */
+export function isScannerMethodProbe(method: string | null | undefined, rawPath: string): boolean {
+    const normalizedMethod = (method ?? '').trim().toUpperCase();
+
+    if (normalizedMethod !== 'GET' && normalizedMethod !== 'HEAD') {
+        return false;
+    }
+
+    return methodProbePaths.has(canonicalAbusePath(rawPath));
 }
 
 /**
@@ -408,8 +503,62 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}): AbuseGuard {
         maxEntries: limits.maxEntries,
         now
     });
+    const notFoundPaths = new Map<string, Map<string, number>>();
+
+    function trackNotFoundPath(ipKey: string, path: string, instant: number): number {
+        const cutoff = instant - limits.notFoundWindowMs;
+        let paths = notFoundPaths.get(ipKey);
+
+        if (!paths) {
+            if (notFoundPaths.size >= limits.maxEntries) {
+                const oldest = notFoundPaths.keys().next().value;
+
+                if (oldest !== undefined) {
+                    notFoundPaths.delete(oldest);
+                }
+            }
+
+            paths = new Map<string, number>();
+            notFoundPaths.set(ipKey, paths);
+        }
+
+        for (const [key, seenAt] of paths) {
+            if (seenAt <= cutoff) {
+                paths.delete(key);
+            }
+        }
+
+        const normalized = hashRateLimitKey(canonicalAbusePath(path));
+
+        if (!paths.has(normalized) && paths.size >= limits.notFoundDistinctLimit) {
+            let oldestKey: string | undefined;
+            let oldestAt = Number.POSITIVE_INFINITY;
+
+            for (const [key, seenAt] of paths) {
+                if (seenAt < oldestAt) {
+                    oldestAt = seenAt;
+                    oldestKey = key;
+                }
+            }
+
+            if (oldestKey !== undefined) {
+                paths.delete(oldestKey);
+            }
+        }
+
+        paths.set(normalized, instant);
+        return paths.size;
+    }
+
+    let nextTempBlockCleanupAt = 0;
 
     function cleanupTempBlocks(instant: number): void {
+        if (instant < nextTempBlockCleanupAt) {
+            return;
+        }
+
+        nextTempBlockCleanupAt = instant + 1_000;
+
         for (const [ipKey, blockedUntil] of tempBlocks) {
             if (blockedUntil <= instant) {
                 tempBlocks.delete(ipKey);
@@ -442,7 +591,7 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}): AbuseGuard {
         return true;
     }
 
-    function check(path: string | null, ipKey: string | null): AbuseDecision {
+    function check(path: string | null, ipKey: string | null, method?: string | null): AbuseDecision {
         if (!validIpKey(ipKey)) {
             return { action: 'allow', suppressLog: false };
         }
@@ -467,6 +616,10 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}): AbuseGuard {
 
         if (isIgnoredAbusePath(candidatePath)) {
             return { action: 'allow', suppressLog: false };
+        }
+
+        if (isScannerMethodProbe(method, candidatePath)) {
+            return consumeGeneric(ipKey);
         }
 
         if (isScannerPath(candidatePath)) {
@@ -528,9 +681,19 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}): AbuseGuard {
         const instant = now();
         const current = tempBlocks.get(ipKey);
         const alreadyBlocked = current !== undefined && current > instant;
-        const notFoundResult = notFoundLimiter.consume(`ip:${ipKey}`);
 
-        if (notFoundResult.allowed || alreadyBlocked) {
+        if (alreadyBlocked) {
+            return { blocked: false };
+        }
+
+        const notFoundResult = notFoundLimiter.consume(`ip:${ipKey}`);
+        const distinctPaths = trackNotFoundPath(ipKey, path, instant);
+
+        if (notFoundResult.allowed) {
+            return { blocked: false };
+        }
+
+        if (distinctPaths < limits.notFoundDistinctLimit) {
             return { blocked: false };
         }
 
@@ -541,6 +704,7 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}): AbuseGuard {
             return { blocked: false };
         }
 
+        notFoundPaths.delete(ipKey);
         const blockedUntil = tempBlocks.get(ipKey);
 
         if (blockedUntil === undefined) {

@@ -3,13 +3,14 @@ import { computed, defineComponent } from 'vue';
 
 const panelPrefixes = ['/painel', '/fichas', '/ao-vivo', '/macros', '/configuracoes'];
 const sheetPagePattern = /^\/\d+\/ficha(?:\/|$)/;
+const macroPagePattern = /^\/macro\/[^/]+\/[^/]+\/?$/;
 
 export default defineComponent({
     name: 'App',
     setup() {
         const route = useRoute();
         const layout = computed(() => {
-            if (sheetPagePattern.test(route.path)) {
+            if (sheetPagePattern.test(route.path) || macroPagePattern.test(route.path)) {
                 return null;
             }
 

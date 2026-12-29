@@ -4,6 +4,9 @@ import { publicSheetRoom, sheetRoom, userRoom } from '../../shared/utils/realtim
 import {
     buildSheetRealtimeEvent,
     disconnectUserSessions,
+    emitMacroExecutionFinished,
+    emitMacroExecutionStarted,
+    emitMacroExecutionStep,
     emitSheetUnpublished,
     emitSheetUpdated,
     setRealtimeServer,
@@ -137,10 +140,176 @@ describe('eventos de tempo real', () => {
         expect(disconnectOtherUser).not.toHaveBeenCalled();
     });
 
+    it('emite execução de macro para a ficha e para a sala pública quando publicada', () => {
+        const emit = vi.fn();
+        const chain = { to: vi.fn(), emit };
+        chain.to.mockReturnValue(chain);
+        setRealtimeServer(chain as unknown as RealtimeServer);
+
+        const event = {
+            id: 'macro-evt-1',
+            occurredAt: '2026-11-06T15:00:00.000Z',
+            type: 'macro.execution.started' as const,
+            executionId: 'exec-1',
+            sheetId: 7,
+            sectionName: 'Ataques',
+            macroId: 10,
+            macroName: 'Golpe',
+            buttonId: 'b1',
+            buttonName: 'Rolar',
+            mode: 'blocks' as const
+        };
+
+        expect(emitMacroExecutionStarted(event, true)).toBe(true);
+        expect(chain.to).toHaveBeenNthCalledWith(1, sheetRoom(7));
+        expect(chain.to).toHaveBeenNthCalledWith(2, publicSheetRoom(7));
+        expect(emit).toHaveBeenCalledWith('macro.execution.started', event);
+    });
+
+    it('emite passo de macro com metadados para a sala da ficha', () => {
+        const emit = vi.fn();
+        const chain = { to: vi.fn(), emit };
+        chain.to.mockReturnValue(chain);
+        setRealtimeServer(chain as unknown as RealtimeServer);
+
+        const event = {
+            id: 'macro-step-evt-1',
+            occurredAt: '2026-11-06T15:00:01.000Z',
+            type: 'macro.execution.step' as const,
+            executionId: 'exec-1',
+            sheetId: 7,
+            sectionName: 'Ataques',
+            macroId: 10,
+            macroName: 'Golpe',
+            buttonId: 'b1',
+            buttonName: 'Rolar',
+            steps: [{ index: 1, kind: 'step' as const, text: 'Definir variável x' }]
+        };
+
+        expect(emitMacroExecutionStep(event, false)).toBe(true);
+        expect(chain.to).toHaveBeenCalledTimes(1);
+        expect(chain.to).toHaveBeenCalledWith(sheetRoom(7));
+        expect(emit).toHaveBeenCalledWith('macro.execution.step', event);
+    });
+
     it('monta nomes de sala sem colisão com salas de serviço', () => {
         expect(userRoom(42)).toBe('user-42');
         expect(sheetRoom(7)).toBe('sheet-7');
         expect(publicSheetRoom(7)).toBe('public-sheet-7');
+    });
+
+    it('emite término de macro só para a ficha quando privada e inclui a sala pública quando publicada', () => {
+        const event = {
+            id: 'macro-finished-1',
+            occurredAt: '2026-11-06T15:00:02.000Z',
+            type: 'macro.execution.finished' as const,
+            executionId: 'exec-1',
+            sheetId: 7,
+            sectionName: 'Ataques',
+            macroId: 10,
+            macroName: 'Golpe',
+            buttonId: 'b1',
+            buttonName: 'Rolar',
+            status: 'ok' as const,
+            steps: 3,
+            resultText: '15',
+            resultValue: 15,
+            changes: [],
+            trace: [{ index: 1, kind: 'step' as const, text: 'Definir variável x' }]
+        };
+        const privateEmit = vi.fn();
+        const privateChain = { to: vi.fn(), emit: privateEmit };
+
+        privateChain.to.mockReturnValue(privateChain);
+        setRealtimeServer(privateChain as unknown as RealtimeServer);
+
+        expect(emitMacroExecutionFinished(event, false)).toBe(true);
+        expect(privateChain.to).toHaveBeenCalledTimes(1);
+        expect(privateChain.to).toHaveBeenCalledWith(sheetRoom(7));
+        expect(privateEmit).toHaveBeenCalledWith('macro.execution.finished', event);
+
+        const publicEmit = vi.fn();
+        const publicChain = { to: vi.fn(), emit: publicEmit };
+
+        publicChain.to.mockReturnValue(publicChain);
+        setRealtimeServer(publicChain as unknown as RealtimeServer);
+
+        expect(emitMacroExecutionFinished(event, true)).toBe(true);
+        expect(publicChain.to).toHaveBeenNthCalledWith(1, sheetRoom(7));
+        expect(publicChain.to).toHaveBeenNthCalledWith(2, publicSheetRoom(7));
+        expect(publicEmit).toHaveBeenCalledWith('macro.execution.finished', event);
+    });
+
+    it('emite passos de macro também para a sala pública quando a ficha é pública', () => {
+        const emit = vi.fn();
+        const chain = { to: vi.fn(), emit };
+        chain.to.mockReturnValue(chain);
+        setRealtimeServer(chain as unknown as RealtimeServer);
+
+        const event = {
+            id: 'macro-step-evt-2',
+            occurredAt: '2026-11-06T15:00:01.000Z',
+            type: 'macro.execution.step' as const,
+            executionId: 'exec-1',
+            sheetId: 7,
+            sectionName: 'Ataques',
+            macroId: 10,
+            macroName: 'Golpe',
+            buttonId: 'b1',
+            buttonName: 'Rolar',
+            steps: []
+        };
+
+        expect(emitMacroExecutionStep(event, true)).toBe(true);
+        expect(chain.to).toHaveBeenNthCalledWith(1, sheetRoom(7));
+        expect(chain.to).toHaveBeenNthCalledWith(2, publicSheetRoom(7));
+        expect(emit).toHaveBeenCalledWith('macro.execution.step', event);
+    });
+
+    it('devolve false para eventos de macro quando o Socket.IO não está disponível', () => {
+        setRealtimeServer(null);
+
+        const event = {
+            id: 'macro-evt-off',
+            occurredAt: '2026-11-06T15:00:00.000Z',
+            type: 'macro.execution.started' as const,
+            executionId: 'exec-1',
+            sheetId: 7,
+            sectionName: 'Ataques',
+            macroId: 10,
+            macroName: 'Golpe',
+            buttonId: 'b1',
+            buttonName: 'Rolar',
+            mode: 'blocks' as const
+        };
+
+        expect(emitMacroExecutionStarted(event, true)).toBe(false);
+        expect(
+            emitMacroExecutionStep(
+                {
+                    ...event,
+                    id: 'macro-step-off',
+                    type: 'macro.execution.step',
+                    steps: []
+                },
+                true
+            )
+        ).toBe(false);
+        expect(
+            emitMacroExecutionFinished(
+                {
+                    ...event,
+                    id: 'macro-finish-off',
+                    type: 'macro.execution.finished',
+                    status: 'ok',
+                    steps: 1,
+                    resultText: 'ok',
+                    changes: [],
+                    trace: []
+                },
+                true
+            )
+        ).toBe(false);
     });
 });
 
@@ -181,7 +350,7 @@ describe('cookie do handshake', () => {
 });
 
 describe('origem do socket do usuário', () => {
-    it('aceita o host direto e o encaminhado pelo proxy', () => {
+    it('aceita somente o host direto da requisição, sem confiar em x-forwarded-host', () => {
         expect(
             isAllowedSocketOrigin({
                 origin: 'https://kamiapp.com.br',
@@ -194,7 +363,13 @@ describe('origem do socket do usuário', () => {
                 host: '127.0.0.1:3000',
                 'x-forwarded-host': 'kamiapp.com.br'
             })
-        ).toBe(true);
+        ).toBe(false);
+        expect(
+            isAllowedSocketOrigin({
+                origin: 'https://kamiapp.com.br',
+                'x-forwarded-host': 'kamiapp.com.br'
+            })
+        ).toBe(false);
     });
 
     it('recusa origem diferente ou ausente', () => {

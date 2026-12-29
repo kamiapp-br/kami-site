@@ -34,13 +34,6 @@ export interface LiveSheetItem {
     lastUse: string;
 }
 
-export interface MacroListItem {
-    id: number;
-    name: string;
-    isPublic: boolean;
-    updatedAt: string;
-}
-
 export interface PanelResponse {
     account: PanelAccount;
     summary: PanelSummary;

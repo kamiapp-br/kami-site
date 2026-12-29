@@ -160,6 +160,42 @@ export async function updateRateLimitMetadata(
     `);
 }
 
+/** Teto global persistido por macro no acesso com senha (15 min, janela fixa). */
+export const MACRO_ACCESS_GLOBAL_LIMIT = 100;
+export const MACRO_ACCESS_GLOBAL_WINDOW_MS = 15 * 60 * 1000;
+
+export function macroAccessGlobalWindowStart(now = Date.now()): Date {
+    return new Date(Math.floor(now / MACRO_ACCESS_GLOBAL_WINDOW_MS) * MACRO_ACCESS_GLOBAL_WINDOW_MS);
+}
+
+export function macroAccessGlobalBucket(macroId: number): string {
+    return `macro:access:global:${macroId}`;
+}
+
+export async function consumeMacroAccessGlobal(
+    macroId: number,
+    runner: RateLimitRunner = rateLimitRunner,
+    now = Date.now()
+): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+    const windowStart = macroAccessGlobalWindowStart(now);
+    const result = await consumeRateLimitBucket(runner, {
+        id: macroAccessGlobalBucket(macroId),
+        limit: MACRO_ACCESS_GLOBAL_LIMIT,
+        windowStart
+    });
+
+    if (result.consumed) {
+        return { allowed: true, retryAfterSeconds: 0 };
+    }
+
+    const resetAt = windowStart.getTime() + MACRO_ACCESS_GLOBAL_WINDOW_MS;
+
+    return {
+        allowed: false,
+        retryAfterSeconds: Math.max(1, Math.ceil((resetAt - now) / 1000))
+    };
+}
+
 export async function cleanupRateLimits(
     runner: RateLimitRunner,
     batchSize: number = RATE_LIMIT_CLEANUP_BATCH_SIZE
@@ -172,7 +208,7 @@ export async function cleanupRateLimits(
             WITH doomed AS (
                 SELECT id
                 FROM rate_limits
-                WHERE id LIKE 'password_reset:email:%'
+                WHERE (id LIKE 'password_reset:email:%' OR id LIKE 'macro:access:global:%')
                   AND updated_at < NOW() - INTERVAL '48 hours'
                   AND (blocked_until IS NULL OR blocked_until <= NOW())
                 ORDER BY updated_at

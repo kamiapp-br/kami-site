@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     ABUSE_GENERIC_LIMIT,
     ABUSE_GENERIC_WINDOW_MS,
+    ABUSE_NOT_FOUND_DISTINCT_LIMIT,
     ABUSE_NOT_FOUND_LIMIT,
     ABUSE_NOT_FOUND_WINDOW_MS,
     ABUSE_SCANNER_LIMIT,
@@ -12,9 +13,14 @@ import {
     createAbuseGuard,
     getAbuseIpKey,
     isIgnoredAbusePath,
+    isScannerMethodProbe,
     isScannerPath,
     normalizeAbusePath
 } from '../../server/utils/abuse-guard';
+
+function distinctNotFoundPaths(count: number, prefix = '/nao-existe'): string[] {
+    return Array.from({ length: count }, (_, index) => `${prefix}/${index}`);
+}
 
 function createClock(initial = 1_000_000) {
     let instant = initial;
@@ -99,7 +105,21 @@ describe('normalização e classificação de caminhos do abuse guard', () => {
             '/wp-admin/setup.php',
             '/\\wp-admin\\setup.php',
             '/xmlrpc.php',
-            '/phpinfo'
+            '/phpinfo',
+            '/api/env',
+            '/api/config',
+            '/env.js',
+            '/appsettings.json',
+            '/openapi.json',
+            '/swagger.json',
+            '/docker-compose.yml',
+            '/.vite/manifest.json',
+            '/asset-manifest.json',
+            '/env.json',
+            '/settings.json',
+            '/.netrc',
+            '/.pypirc',
+            '/.dev.vars'
         ]) {
             expect(isScannerPath(path), path).toBe(true);
         }
@@ -108,7 +128,14 @@ describe('normalização e classificação de caminhos do abuse guard', () => {
             '/configuracoes',
             '/configuracoes/senha',
             '/.well-known/security.txt',
+            '/.well-known/openid-configuration',
             '/.well-known/acme-challenge/abc',
+            '/_payload.json',
+            '/tutoriais/nao-existe',
+            '/api/auth/login',
+            '/api/auth/session',
+            '/api/conta',
+            '/api/conta/discord',
             '/123/ficha/backup.php',
             '/ficha/45/meu.backup',
             '/tutoriais/foo.php',
@@ -153,6 +180,9 @@ describe('normalização e classificação de caminhos do abuse guard', () => {
             '/favicon.ico',
             '/robots.txt',
             '/sitemap.xml',
+            '/sitemaps.xml',
+            '/sitemap_index.xml',
+            '/.well-known/traffic-advice',
             '/socket.io',
             '/socket.io/?EIO=4',
             '/api/health',
@@ -174,13 +204,43 @@ describe('normalização e classificação de caminhos do abuse guard', () => {
 });
 
 describe('limiares dos três níveis do abuse guard', () => {
-    it('mantém scanner 10/10min, 404 comum 30/5min e genérico 180/min', () => {
+    it('mantém scanner 10/10min, 404 comum 30/5min com 20 caminhos distintos e genérico 180/min', () => {
         expect(ABUSE_SCANNER_LIMIT).toBe(10);
         expect(ABUSE_SCANNER_WINDOW_MS).toBe(10 * 60_000);
         expect(ABUSE_NOT_FOUND_LIMIT).toBe(30);
         expect(ABUSE_NOT_FOUND_WINDOW_MS).toBe(5 * 60_000);
+        expect(ABUSE_NOT_FOUND_DISTINCT_LIMIT).toBe(20);
         expect(ABUSE_GENERIC_LIMIT).toBe(180);
         expect(ABUSE_GENERIC_WINDOW_MS).toBe(60_000);
+    });
+
+    it('classifica GET/HEAD em endpoints POST-only como sondagem, sem pegar rotas GET legítimas', () => {
+        for (const path of [
+            '/api/auth/login',
+            '/api/auth/logout',
+            '/api/auth/register',
+            '/api/auth/forgot-password',
+            '/api/auth/reset-password',
+            '/api/auth/reset-password/validate',
+            '/api/suporte/reportar',
+            '/api/conta/senha',
+            '/api/conta/excluir',
+            '/api/conta/dados',
+            '/api/conta/discord/codigo',
+            '/api/conta/discord/confirmar'
+        ]) {
+            expect(isScannerMethodProbe('GET', path), path).toBe(true);
+            expect(isScannerMethodProbe('HEAD', path), path).toBe(true);
+            expect(isScannerMethodProbe('POST', path), path).toBe(false);
+        }
+
+        for (const path of ['/api/auth/session', '/api/conta', '/api/conta/discord']) {
+            expect(isScannerMethodProbe('GET', path), path).toBe(false);
+            expect(isScannerMethodProbe('HEAD', path), path).toBe(false);
+        }
+
+        expect(isScannerMethodProbe('GET', '/fichas')).toBe(false);
+        expect(isScannerMethodProbe(null, '/api/auth/login')).toBe(false);
     });
 });
 
@@ -225,17 +285,17 @@ describe('decisões do abuse guard em memória', () => {
         expect(guard.check('/wp-login.php', ip).action).toBe('scanner');
     });
 
-    it('bloqueia rajada de 404 e não conta IP desconhecido, caminho ignorado nem outro IP', () => {
+    it('bloqueia rajada de 404 com caminhos distintos e não conta IP desconhecido, caminho ignorado nem outro IP', () => {
         const clock = createClock();
         const guard = createAbuseGuard({ now: clock.now });
         const ip = '203.0.113.11';
         const otherIp = '203.0.113.19';
 
-        for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT; index += 1) {
-            expect(guard.recordNotFound(ip, '/nao-existe').blocked).toBe(false);
+        for (const path of distinctNotFoundPaths(ABUSE_NOT_FOUND_LIMIT)) {
+            expect(guard.recordNotFound(ip, path).blocked, path).toBe(false);
         }
 
-        const blocked = guard.recordNotFound(ip, '/nao-existe');
+        const blocked = guard.recordNotFound(ip, '/nao-existe/extra');
 
         expect(blocked.blocked).toBe(true);
         expect(blocked.reason).toBe('not_found');
@@ -267,11 +327,11 @@ describe('decisões do abuse guard em memória', () => {
         expect(guard.check(null, ip)).toEqual({ action: 'allow', suppressLog: false });
         expect(guard.check('', ip)).toEqual({ action: 'allow', suppressLog: false });
 
-        for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT; index += 1) {
-            expect(guard.recordNotFound(ip, '/nao-existe').blocked).toBe(false);
+        for (const path of distinctNotFoundPaths(ABUSE_NOT_FOUND_LIMIT)) {
+            expect(guard.recordNotFound(ip, path).blocked, path).toBe(false);
         }
 
-        const blocked = guard.recordNotFound(ip, '/nao-existe');
+        const blocked = guard.recordNotFound(ip, '/nao-existe/extra');
         const blockedUntil = blocked.blockedUntil;
 
         expect(blocked.blocked).toBe(true);
@@ -314,41 +374,139 @@ describe('decisões do abuse guard em memória', () => {
         expect(guard.check('/llms.txt', genericIp).action).toBe('rate_limited');
 
         const commonIp = '203.0.113.42';
+        const commonPaths = distinctNotFoundPaths(ABUSE_NOT_FOUND_DISTINCT_LIMIT);
 
         for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT; index += 1) {
-            expect(guard.recordNotFound(commonIp, '/fichas/999').blocked).toBe(false);
+            const path = commonPaths[index % commonPaths.length] ?? '/nao-existe';
+            expect(guard.recordNotFound(commonIp, path).blocked).toBe(false);
         }
 
-        expect(guard.recordNotFound(commonIp, '/nao-existe')).toMatchObject({
+        expect(guard.recordNotFound(commonIp, '/nao-existe/distinto')).toMatchObject({
             blocked: true,
             reason: 'not_found',
             blockedUntil: clock.now() + ABUSE_TEMP_BLOCK_MS
         });
     });
 
-    it('separa os níveis de scanner, 404 comum e genérico sem contaminar contadores', () => {
+    it('exige total 30 e 20 caminhos distintos, separando scanner, 404 comum e genérico', () => {
         const clock = createClock();
         const guard = createAbuseGuard({ now: clock.now });
         const ip = '203.0.113.43';
+        const repeatedIp = '203.0.113.44';
 
-        for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT - 1; index += 1) {
-            expect(guard.recordNotFound(ip, '/nao-existe').blocked).toBe(false);
+        for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT + 5; index += 1) {
+            expect(guard.recordNotFound(repeatedIp, '/nao-existe').blocked).toBe(false);
+        }
+
+        for (const path of distinctNotFoundPaths(ABUSE_NOT_FOUND_DISTINCT_LIMIT)) {
+            expect(guard.recordNotFound(ip, path).blocked, path).toBe(false);
         }
 
         for (let index = 0; index < 50; index += 1) {
             expect(guard.recordNotFound(ip, '/wp-login.php')).toEqual({ blocked: false });
         }
 
-        for (let index = 0; index < ABUSE_SCANNER_LIMIT - 1; index += 1) {
-            clock.advance(ABUSE_NOT_FOUND_WINDOW_MS / 10);
-            expect(guard.check('/wp-login.php', ip).action).toBe('scanner');
+        for (let index = ABUSE_NOT_FOUND_DISTINCT_LIMIT; index < ABUSE_NOT_FOUND_LIMIT; index += 1) {
+            expect(guard.recordNotFound(ip, `/nao-existe/${index}`).blocked).toBe(false);
         }
 
-        expect(guard.recordNotFound(ip, '/nao-existe').blocked).toBe(false);
+        expect(guard.check('/wp-login.php', ip).action).toBe('scanner');
+        expect(guard.recordNotFound(ip, '/nao-existe/31')).toMatchObject({
+            blocked: true,
+            reason: 'not_found'
+        });
+    });
 
-        const blocked = guard.recordNotFound(ip, '/nao-existe');
+    it('não bloqueia 30+ 404 com só 19 caminhos distintos e bloqueia ao somar o 20º distinto', () => {
+        const clock = createClock();
+        const guard = createAbuseGuard({ now: clock.now });
+        const ip = '203.0.113.45';
+        const paths = distinctNotFoundPaths(ABUSE_NOT_FOUND_DISTINCT_LIMIT - 1);
 
-        expect(blocked).toMatchObject({ blocked: true, reason: 'not_found' });
+        for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT; index += 1) {
+            const path = paths[index % paths.length] ?? '/nao-existe';
+
+            expect(guard.recordNotFound(ip, path).blocked, path).toBe(false);
+        }
+
+        expect(guard.recordNotFound(ip, '/nao-existe/0')).toEqual({ blocked: false });
+        expect(guard.recordNotFound(ip, '/nao-existe/0')).toEqual({ blocked: false });
+
+        const blocked = guard.recordNotFound(ip, '/nao-existe/distinto');
+
+        expect(blocked).toMatchObject({
+            blocked: true,
+            reason: 'not_found',
+            blockedUntil: clock.now() + ABUSE_TEMP_BLOCK_MS
+        });
+    });
+
+    it('não trata .well-known/openid-configuration como scanner nem conta rajada de 404', () => {
+        const clock = createClock();
+        const guard = createAbuseGuard({ now: clock.now });
+        const ip = '203.0.113.46';
+        const path = '/.well-known/openid-configuration';
+
+        expect(isScannerPath(path)).toBe(false);
+
+        for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT + 10; index += 1) {
+            expect(guard.recordNotFound(ip, path).blocked, path).toBe(false);
+        }
+
+        for (let index = 0; index < 50; index += 1) {
+            expect(guard.check(path, ip).action).toBe('allow');
+        }
+    });
+
+    it('não trata _payload.json como scanner duro nem consome o limitador de scanner', () => {
+        const clock = createClock();
+        const guard = createAbuseGuard({ now: clock.now });
+        const ip = '203.0.113.47';
+        const path = '/_payload.json';
+
+        expect(isScannerPath(path)).toBe(false);
+
+        for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT + 5; index += 1) {
+            expect(guard.check(path, ip)).toEqual({ action: 'allow', suppressLog: false });
+        }
+
+        for (let index = 0; index < ABUSE_SCANNER_LIMIT; index += 1) {
+            expect(guard.check('/wp-login.php', ip).action, `scanner ${index}`).toBe('scanner');
+        }
+
+        expect(guard.check('/wp-login.php', ip)).toMatchObject({
+            action: 'blocked',
+            newlyBlocked: true,
+            reason: 'scanner'
+        });
+    });
+
+    it('trata GET/HEAD em endpoint POST-only como genérico sem consumir o scanner nem bloquear', () => {
+        const clock = createClock();
+        const guard = createAbuseGuard({ now: clock.now });
+        const ip = '203.0.113.48';
+
+        for (let index = 0; index < 40; index += 1) {
+            expect(guard.check('/api/auth/login', ip, 'GET')).toEqual({ action: 'allow', suppressLog: false });
+            expect(guard.check('/api/conta/senha/?x=1', ip, 'HEAD')).toEqual({
+                action: 'allow',
+                suppressLog: false
+            });
+        }
+
+        expect(guard.check('/api/auth/session', ip, 'GET')).toEqual({ action: 'allow', suppressLog: false });
+        expect(guard.check('/api/conta', ip, 'GET')).toEqual({ action: 'allow', suppressLog: false });
+        expect(guard.check('/api/auth/login', ip, 'POST')).toEqual({ action: 'allow', suppressLog: false });
+
+        for (let index = 0; index < ABUSE_SCANNER_LIMIT; index += 1) {
+            expect(guard.check('/wp-login.php', ip).action, `scanner ${index}`).toBe('scanner');
+        }
+
+        expect(guard.check('/wp-login.php', ip)).toMatchObject({
+            action: 'blocked',
+            newlyBlocked: true,
+            reason: 'scanner'
+        });
     });
 
     it('reseta o limite de scanner na janela e respeita o teto de entradas temporárias', () => {
@@ -474,11 +632,14 @@ describe('checkGenericOnly do abuse guard', () => {
             expect(guard.checkGenericOnly(ip, '/nao-existe').action).toBe('allow');
         }
 
-        for (let index = 0; index < ABUSE_NOT_FOUND_LIMIT; index += 1) {
-            expect(guard.recordNotFound(ip, '/nao-existe').blocked).toBe(false);
+        for (const path of distinctNotFoundPaths(ABUSE_NOT_FOUND_LIMIT)) {
+            expect(guard.recordNotFound(ip, path).blocked, path).toBe(false);
         }
 
-        expect(guard.recordNotFound(ip, '/nao-existe')).toMatchObject({ blocked: true, reason: 'not_found' });
+        expect(guard.recordNotFound(ip, '/nao-existe/extra')).toMatchObject({
+            blocked: true,
+            reason: 'not_found'
+        });
         expect(guard.checkGenericOnly(null, '/fichas')).toEqual({ action: 'allow', suppressLog: false });
         expect(guard.checkGenericOnly('', '/fichas')).toEqual({ action: 'allow', suppressLog: false });
         expect(guard.checkGenericOnly('unknown', '/wp-login.php')).toEqual({ action: 'allow', suppressLog: false });

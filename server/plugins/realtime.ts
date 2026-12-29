@@ -1,9 +1,17 @@
 import type { NitroApp } from 'nitropack';
+import { randomUUID } from 'node:crypto';
 import { defineEventHandler } from 'h3';
 import { Server as Engine } from 'engine.io';
 import { Server, type Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/postgres-adapter';
+import { MACRO_REALTIME_SOCKET_MAX_BYTES } from '~~/shared/constants/macro';
 import { REALTIME_CLIENT_EVENTS, REALTIME_PATH, REALTIME_SERVICE_HEADER } from '~~/shared/constants/realtime';
+import type {
+    MacroExecutionAck,
+    MacroExecutionFinishedEvent,
+    MacroExecutionStartedEvent,
+    MacroExecutionStepEvent
+} from '~~/shared/types/macro';
 import type {
     ClientToServerEvents,
     InterServerEvents,
@@ -11,10 +19,22 @@ import type {
     ServerToClientEvents
 } from '~~/shared/types/realtime';
 import { publicSheetRoom, sheetRoom, userRoom } from '~~/shared/utils/realtime';
+import {
+    isMacroExecutionFinishTooLarge,
+    macroExecutionFinishSchema,
+    macroExecutionStartSchema,
+    macroExecutionStepsSchema
+} from '../schemas/macro-execution';
 import { findPublicSheetAccessById } from '../services/public-sheet.service';
 import { SESSION_COOKIE_NAME, sessionService } from '../services/session.service';
-import { sheetService } from '../services/sheet.service';
-import { setRealtimeServer, type RealtimeServer } from '../services/realtime.service';
+import { sheetService, validateSheetMacroExecution } from '../services/sheet.service';
+import {
+    emitMacroExecutionFinished,
+    emitMacroExecutionStarted,
+    emitMacroExecutionStep,
+    setRealtimeServer,
+    type RealtimeServer
+} from '../services/realtime.service';
 import { applyPersistentBlockChange } from '../services/abuse-block.service';
 import { getConfig } from '../utils/config';
 import { getDatabasePool } from '../utils/database';
@@ -24,8 +44,10 @@ import { sheetAccessCookieName, verifySheetAccessToken } from '../utils/sheet-ac
 import { readCookieValue } from '../utils/socket-cookie';
 import { getSocketIp, isAllowedSocketOrigin } from '../utils/socket-origin';
 import { createRateLimiter } from '../utils/rate-limit';
+import { consumeMacroExecutionRate, shouldLogMacroExecutionRateLimited } from '../utils/macro-realtime-limit';
+import { createMacroExecutionRegistry } from '../utils/macro-execution-registry';
 
-const MAX_BUFFER_BYTES = 1024 * 1024;
+const MAX_BUFFER_BYTES = MACRO_REALTIME_SOCKET_MAX_BYTES;
 const PING_INTERVAL_MS = 25_000;
 const PING_TIMEOUT_MS = 20_000;
 const SOCKET_CONNECTION_LIMIT = 120;
@@ -63,6 +85,7 @@ function socketIp(socket: RealtimeSocket): string | null {
 }
 
 export default defineNitroPlugin((nitroApp: NitroApp) => {
+    const macroExecutionRegistry = createMacroExecutionRegistry();
     const engine = new Engine({
         path: REALTIME_PATH,
         transports: ['websocket'],
@@ -359,6 +382,254 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
         });
     }
 
+    function registerMacroExecutionHandlers(socket: RealtimeSocket, user: { id: number }): void {
+        function sendAck(
+            callback: ((response: MacroExecutionAck) => void) | undefined,
+            response: MacroExecutionAck
+        ): void {
+            if (typeof callback === 'function') {
+                callback(response);
+            }
+        }
+
+        function logDenied(code: NonNullable<MacroExecutionAck['code']>, sheetId?: number): void {
+            logger.logWsCallback({
+                event: 'realtime.macro_execution.denied',
+                action: 'macro_execution',
+                ok: false,
+                code,
+                socket_id: socket.id,
+                user_id: user.id,
+                auth_method: 'session',
+                ...(sheetId !== undefined ? { sheet_id: sheetId } : {})
+            });
+        }
+
+        type MacroExecutionCheck =
+            { ok: true; isPublic: boolean } | { ok: false; code: 'sheet_not_found' | 'invalid_payload' };
+
+        async function validateTarget(data: {
+            sheetId: number;
+            sectionName: string;
+            macroId: number;
+            macroName: string;
+            buttonId: string;
+        }): Promise<MacroExecutionCheck> {
+            try {
+                const target = await validateSheetMacroExecution(user.id, data);
+
+                if (!target) {
+                    return { ok: false, code: 'sheet_not_found' };
+                }
+
+                if (!target.matched) {
+                    return { ok: false, code: 'invalid_payload' };
+                }
+
+                return { ok: true, isPublic: target.isPublic };
+            } catch (error) {
+                logger.warn('Falha ao verificar posse da ficha na execução de macro', {
+                    event: 'realtime.macro_execution.sheet_check_failed',
+                    error,
+                    user_id: user.id,
+                    sheet_id: data.sheetId
+                });
+
+                return { ok: false, code: 'sheet_not_found' };
+            }
+        }
+
+        socket.on(REALTIME_CLIENT_EVENTS.macroExecutionStarted, async (payload, callback) => {
+            if (!consumeMacroExecutionRate(user.id)) {
+                if (shouldLogMacroExecutionRateLimited(user.id)) {
+                    logDenied('rate_limited');
+                }
+
+                sendAck(callback, { ok: false, code: 'rate_limited' });
+                return;
+            }
+
+            const parsed = macroExecutionStartSchema.safeParse(payload);
+
+            if (!parsed.success) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const data = parsed.data;
+
+            if (!macroExecutionRegistry.start(data.executionId, { userId: user.id, socketId: socket.id })) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const target = await validateTarget(data);
+
+            if (!target.ok) {
+                macroExecutionRegistry.discard(data.executionId);
+                logDenied(target.code, data.sheetId);
+                sendAck(callback, { ok: false, code: target.code });
+                return;
+            }
+
+            // Rechecagem síncrona após o await: se o socket desconectou (ou a
+            // execução foi descartada) durante a checagem da ficha, o registro
+            // já não existe e o início não pode ser anunciado.
+            if (!macroExecutionRegistry.isActive(data.executionId)) {
+                logDenied('invalid_payload', data.sheetId);
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const event: MacroExecutionStartedEvent = {
+                id: randomUUID(),
+                occurredAt: new Date().toISOString(),
+                type: 'macro.execution.started',
+                executionId: data.executionId,
+                sheetId: data.sheetId,
+                sectionName: data.sectionName,
+                macroId: data.macroId,
+                macroName: data.macroName,
+                buttonId: data.buttonId,
+                buttonName: data.buttonName,
+                mode: data.mode
+            };
+            emitMacroExecutionStarted(event, target.isPublic);
+            sendAck(callback, { ok: true });
+        });
+
+        socket.on(REALTIME_CLIENT_EVENTS.macroExecutionStep, async (payload, callback) => {
+            if (!consumeMacroExecutionRate(user.id)) {
+                if (shouldLogMacroExecutionRateLimited(user.id)) {
+                    logDenied('rate_limited');
+                }
+
+                sendAck(callback, { ok: false, code: 'rate_limited' });
+                return;
+            }
+
+            const parsed = macroExecutionStepsSchema.safeParse(payload);
+
+            if (!parsed.success) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const data = parsed.data;
+
+            if (!macroExecutionRegistry.isActive(data.executionId)) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const target = await validateTarget(data);
+
+            if (!target.ok) {
+                logDenied(target.code, data.sheetId);
+                sendAck(callback, { ok: false, code: target.code });
+                return;
+            }
+
+            // Rechecagem síncrona após o await: um passo que termina depois do
+            // `finished` não pode ser reemitido.
+            if (!macroExecutionRegistry.isActive(data.executionId)) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const event: MacroExecutionStepEvent = {
+                id: randomUUID(),
+                occurredAt: new Date().toISOString(),
+                type: 'macro.execution.step',
+                executionId: data.executionId,
+                sheetId: data.sheetId,
+                sectionName: data.sectionName,
+                macroId: data.macroId,
+                macroName: data.macroName,
+                buttonId: data.buttonId,
+                buttonName: data.buttonName,
+                steps: data.steps
+            };
+            emitMacroExecutionStep(event, target.isPublic);
+            sendAck(callback, { ok: true });
+        });
+
+        socket.on(REALTIME_CLIENT_EVENTS.macroExecutionFinished, async (payload, callback) => {
+            if (!consumeMacroExecutionRate(user.id)) {
+                if (shouldLogMacroExecutionRateLimited(user.id)) {
+                    logDenied('rate_limited');
+                }
+
+                sendAck(callback, { ok: false, code: 'rate_limited' });
+                return;
+            }
+
+            if (isMacroExecutionFinishTooLarge(payload)) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const parsed = macroExecutionFinishSchema.safeParse(payload);
+
+            if (!parsed.success) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const data = parsed.data;
+
+            if (!macroExecutionRegistry.isActive(data.executionId)) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const target = await validateTarget(data);
+
+            if (!target.ok) {
+                logDenied(target.code, data.sheetId);
+                sendAck(callback, { ok: false, code: target.code });
+                return;
+            }
+
+            if (!macroExecutionRegistry.finish(data.executionId)) {
+                logDenied('invalid_payload');
+                sendAck(callback, { ok: false, code: 'invalid_payload' });
+                return;
+            }
+
+            const event: MacroExecutionFinishedEvent = {
+                id: randomUUID(),
+                occurredAt: new Date().toISOString(),
+                type: 'macro.execution.finished',
+                executionId: data.executionId,
+                sheetId: data.sheetId,
+                sectionName: data.sectionName,
+                macroId: data.macroId,
+                macroName: data.macroName,
+                buttonId: data.buttonId,
+                buttonName: data.buttonName,
+                status: data.status,
+                steps: data.steps,
+                resultText: data.resultText,
+                ...(data.resultValue !== undefined ? { resultValue: data.resultValue } : {}),
+                ...(data.roll !== undefined ? { roll: data.roll } : {}),
+                changes: data.changes,
+                trace: data.trace,
+                ...(data.error !== undefined ? { error: data.error } : {})
+            };
+            emitMacroExecutionFinished(event, target.isPublic);
+            sendAck(callback, { ok: true });
+        });
+    }
+
     io.on('connection', socket => {
         const data = socket.data as RealtimeSocketData;
 
@@ -435,8 +706,10 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
             ip: socketIp(socket)
         });
         registerPublicSheetHandlers(socket);
+        registerMacroExecutionHandlers(socket, user);
 
         socket.on('disconnect', reason => {
+            macroExecutionRegistry.discardSocket(socket.id);
             logger.logWs({
                 event: 'realtime.socket.disconnected',
                 action: 'disconnect',
@@ -547,5 +820,8 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
         clearInterval(sessionCheckTimer);
     });
 
-    logger.info('Socket.IO configurado', { event: 'realtime.server.started', path: REALTIME_PATH });
+    logger.info('Socket.IO configurado', {
+        event: 'realtime.server.started',
+        path: REALTIME_PATH
+    });
 });

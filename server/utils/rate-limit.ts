@@ -26,6 +26,7 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
     const entries = new Map<string, RateLimitEntry>();
     const now = options.now ?? (() => Date.now());
     const maxEntries = options.maxEntries ?? 10_000;
+    let nextCleanupAt = 0;
 
     function cleanup(instant: number): void {
         for (const [key, entry] of entries) {
@@ -49,7 +50,11 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
 
     function consume(key: string): RateLimitResult {
         const instant = now();
-        cleanup(instant);
+
+        if (instant >= nextCleanupAt) {
+            cleanup(instant);
+            nextCleanupAt = instant + Math.min(1_000, options.windowMs);
+        }
 
         const current = entries.get(key);
 
@@ -221,6 +226,30 @@ export const sheetAccessLimiter = createRateLimiter({
 
 export function consumeSheetAccess(ip: string, sheetId: number): RateLimitResult {
     return sheetAccessLimiter.consume(`sheet:${sheetId}:ip:${hashRateLimitKey(ip)}`);
+}
+
+export const MACRO_WRITE_LIMIT = 300;
+export const MACRO_WRITE_WINDOW_MS = 60 * 1000;
+
+export const macroWriteLimiter = createRateLimiter({
+    limit: MACRO_WRITE_LIMIT,
+    windowMs: MACRO_WRITE_WINDOW_MS
+});
+
+export function consumeMacroWrite(userId: number): RateLimitResult {
+    return macroWriteLimiter.consume(`macro:user:${userId}`);
+}
+
+export const MACRO_ACCESS_LIMIT = 10;
+export const MACRO_ACCESS_WINDOW_MS = 15 * 60 * 1000;
+
+export const macroAccessLimiter = createRateLimiter({
+    limit: MACRO_ACCESS_LIMIT,
+    windowMs: MACRO_ACCESS_WINDOW_MS
+});
+
+export function consumeMacroAccess(ip: string, macroId: number): RateLimitResult {
+    return macroAccessLimiter.consume(`macro:${macroId}:ip:${hashRateLimitKey(ip)}`);
 }
 
 export const DISCORD_CODE_LIMIT = 3;

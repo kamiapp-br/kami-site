@@ -5,10 +5,13 @@ export type KamiIconName =
     | 'alert'
     | 'arrow-down'
     | 'arrow-left'
+    | 'arrow-right'
     | 'arrow-up'
     | 'check'
+    | 'chevron-down'
     | 'chevron-left'
     | 'chevron-right'
+    | 'chevron-up'
     | 'copy'
     | 'dashboard'
     | 'eye'
@@ -16,6 +19,7 @@ export type KamiIconName =
     | 'grip'
     | 'info'
     | 'minus'
+    | 'more'
     | 'plus'
     | 'radio'
     | 'rotate-ccw'
@@ -34,10 +38,13 @@ const iconPaths: Record<KamiIconName, string[]> = {
     alert: ['M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', 'M12 9v4', 'M12 17h.01'],
     'arrow-down': ['M12 5v14', 'm19 12-7 7-7-7'],
     'arrow-left': ['M19 12H5', 'm12 19-7-7 7-7'],
+    'arrow-right': ['M5 12h14', 'm12 5 7 7-7 7'],
     'arrow-up': ['M12 19V5', 'm5 12 7-7 7 7'],
     check: ['M20 6 9 17l-5-5'],
+    'chevron-down': ['m6 9 6 6 6-6'],
     'chevron-left': ['m15 18-6-6 6-6'],
     'chevron-right': ['m9 18 6-6-6-6'],
+    'chevron-up': ['m18 15-6-6-6 6'],
     copy: ['M8 8h12v12H8z', 'M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2'],
     dashboard: ['M3 3h7v9H3z', 'M14 3h7v5h-7z', 'M14 12h7v9h-7z', 'M3 16h7v5H3z'],
     eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
@@ -51,6 +58,7 @@ const iconPaths: Record<KamiIconName, string[]> = {
     grip: ['M9 5h.01', 'M9 12h.01', 'M9 19h.01', 'M15 5h.01', 'M15 12h.01', 'M15 19h.01'],
     info: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 11v5', 'M12 8h.01'],
     minus: ['M5 12h14'],
+    more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
     plus: ['M12 5v14', 'M5 12h14'],
     radio: [
         'M4.9 19.1a10 10 0 0 1 0-14.2',

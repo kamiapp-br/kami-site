@@ -1,12 +1,11 @@
 # Kami - site
 
 Site público do Kami: landing, estatísticas, ficha de amostra, documentos legais,
-cadastro, painel do jogador e editor de fichas. O projeto está com **D2, D2.1, D2.2,
-D2.3, D3 (com D3.1–D3.4) e D4 (com D4.1–D4.2)** concluídas no desenvolvimento; o
-release `6.2.0` aguarda migração no `kami_prod`, revisão jurídica e promoção. A D5
-(tempo real e sincronização) está em andamento.
+cadastro, painel do jogador, editor de fichas, sistema de macros e tutoriais. O projeto está com
+**D2, D2.1, D2.2, D2.3, D2.4, D3 (com D3.1–D3.4), D4 (com D4.1–D4.2) e D6** concluídas, a D5
+(tempo real e sincronização) implementada e o sistema de macros do site no working tree.
 
-**Versão de desenvolvimento:** `6.2.0` (produção: `6.0.0`).
+**Versão de desenvolvimento:** `6.5.0` (último release no repositório: `6.4.0`).
 
 - Nuxt 4 com SSR e Vue 3 em Options API;
 - TypeScript estrito e Prettier;
@@ -21,11 +20,12 @@ O estado das entregas (D0–D5), próximos passos e pendências fica em [docs/ro
 
 ## O que existe hoje
 
-- Landing em `/` com narrativa de produto, estatísticas reais, ficha de amostra e roadmap.
+- Landing em `/` com narrativa de produto, estatísticas reais, seção de macros (`/#macros`), ficha de amostra e roadmap.
 - Estatísticas com cache de 60s, fallback e estado de indisponibilidade.
-- Ficha de amostra em HTML com cabeçalho, descrição, texto, número, imagem, lista, barra, status e tabela.
-- Roadmap de macros e campanhas, sem números.
+- Ficha de amostra em HTML com cabeçalho, descrição, texto, número, imagem, lista, barra, status, tabela e seção Macro demonstrativa executável (`Magias`).
+- Roadmap de recursos na landing com as próximas atualizações (Campanhas), sem números; macros já saiu do roadmap e ganhou seção própria com exemplo visual, CTAs e link na navegação.
 - Jurídico em `/termos`, `/privacidade`, `/terms` e `/privacy`.
+- Tutoriais em `/tutoriais` e `/tutoriais/:slug`: estão na topbar pública em duas faixas (linha superior com marca + ações, faixa inferior com a navegação completa - `INÍCIO`, `RECURSOS`, `MACROS`, `FICHA`, `COMO FUNCIONA`, `PERGUNTAS`, `TUTORIAIS` - e destaque da rota ativa, inclusive nos artigos; `INÍCIO` também volta ao topo da home), além do rodapé e de um link contextual em `/macros`; com conteúdo hardcoded tipado em `shared/content/tutorials/` (um `.tutorial.ts` por artigo em `pt-br/`), 15 artigos iniciais cobrindo conta, fichas, macros, guia de código JSON, Discord e suporte, busca local por título, tags e conteúdo completo com destaque do termo e contagem por campo, índice lateral de 220px no artigo, navegação anterior/próximo e exemplo executável com TESTAR real (Web Worker) no artigo de condição. Todas as páginas de tutorial são indexáveis (`index, follow` no meta e no `X-Robots-Tag`) e entram automaticamente no `sitemap.xml` pelo catálogo. No mobile (≤560px), a topbar compacta mantém os sete links numa faixa rolável com `TUTORIAIS` fixo e alvos de 44px; o editor de botão de macro ocupa 100% da viewport em qualquer largura. A topbar autenticada é idêntica no site e no painel: `ADICIONAR O KAMI`, `SUPORTE`, `REPORTAR PROBLEMA`, `PAINEL` e `SAIR` (rótulos curtos em ≤720px; em ≤560px `ADICIONAR`, `PAINEL` e `SAIR` ficam na topbar e `SUPORTE`/`REPORTAR PROBLEMA` no rodapé).
 - Cadastro em `/cadastrar` com username, e-mail, senha, aceite dos termos e login automático.
 - Login em `/entrar`, saída em `/sair` e sessão opaca em `site_sessions`, com cookie `kami_sessao` HttpOnly e proteção CSRF por origem.
 - Recuperação de senha em `/esqueci-senha` e `/redefinir-senha` com e-mail transacional via Resend: token de uso único (24 h, só o hash em `action_tokens`, enviado no fragmento `#token=`), limites de 2 pedidos/dia por e-mail e 100/dia e 3.000/mês para e-mails (tabela genérica `rate_limits`, dia/mês UTC), bloqueio compartilhado em rate-limit do Resend e encaminhamento ao suporte no Discord quando o limite é atingido.
@@ -33,12 +33,14 @@ O estado das entregas (D0–D5), próximos passos e pendências fica em [docs/ro
 - Acessos rápidos no painel, últimas fichas clicáveis com `ABRIR`, fichas em cards com busca/filtros e linhas ao vivo clicáveis.
 - `/fichas` editável: criar, renomear, duplicar e excluir, com badges de pública, ao vivo e legada.
 - Limite de 30 fichas por conta gratuita, contando também legadas e ao vivo; contas com `users.is_premium = true` não têm limite. A UI mostra a cota e bloqueia criação/duplicação no limite.
-- `/:userId/ficha/:sheetName` com seções, cabeçalho, descrição, texto, número, imagem, lista, barra, status, tabela e layout por spans, salvamento explícito, Ctrl+S, aviso de saída e modo leitura; a mesma URL abre a ficha pública para quem não é o dono.
-- Tempo real entre abas no editor com Socket.IO e adapter Postgres (D5 em andamento).
+- `/:userId/ficha/:sheetName` com seções, cabeçalho, descrição, texto, número, imagem, lista, barra, status, tabela, seção Macro e layout por spans, salvamento explícito, Ctrl+S, aviso de saída e modo leitura; a mesma URL abre a ficha pública para quem não é o dono.
+- Tempo real entre abas no editor e na ficha pública com Socket.IO e adapter Postgres (D5).
 - Fichas `legacy` normalizam na leitura e gravam o formato novo no primeiro save.
 - Concorrência por `last_use`: duas abas não sobrescrevem uma à outra; o conflito oferece recarregar.
 - `/ao-vivo` para as fichas vinculadas ao Discord (`irt_sheets`), editáveis no site; o bot ativo sincroniza as mensagens e recupera edições perdidas a cada 30s.
-- `/macros` somente leitura, com aviso de que o editor está em desenvolvimento.
+- `/macros` editável: lista com busca/filtros e cota, criar, renomear, duplicar, excluir com confirmação de referências (`409 macro_in_use`), compartilhar por link com senha opcional e clonar; limite de `MACRO_LIMIT_FREE = 100` documentos Macro na conta gratuita (premium ilimitado) e documento limitado a `MACRO_BODY_MAX_BYTES = 512_000` bytes.
+- `/macro/:userId/:macroName`: página pública/editor do documento Macro; o dono roda no layout do painel (mesma topbar autenticada do site, com `PAINEL` e `SAIR`, e abas do painel da ficha, com `MACROS` ativo) e o visitante no layout público. Dono edita botões em modo Fórmula, Blocos ou Código JSON (abas), visitante com acesso vê o código dos botões e executa o macro avulso localmente no navegador (Web Worker, dry-run, timeout e cancelamento), sem websocket.
+- Seção Macro (`type: 6`/atributo `type: 7`) nas fichas: referencia um documento Macro próprio; execução em dry-run no Web Worker do navegador, aplicando no rascunho do editor e salvando direto no modo leitura (`?ver=1`); o visitante de ficha pública só assiste em tempo real (`macro.execution.started/step/finished`) e os valores mudam apenas com o SALVAR do dono. Clone de ficha pública clona os macros em transação, com aviso e checagem de cota de fichas e macros.
 - `/configuracoes` com username, troca de senha, vínculo/merge da conta do Discord, download do relatório de dados e exclusão da conta (LGPD) mediante senha e confirmação.
 - Excluir uma ficha IRT remove os vínculos `irt_sheets` automaticamente; não é preciso desativar as mensagens no Discord antes.
 - Ficha pública na mesma URL do editor, com `noindex`, senha opcional e cookie de acesso; `/ficha/:userId/:sheetName` e `/fichas/:id` redirecionam para a URL canônica.
@@ -46,7 +48,7 @@ O estado das entregas (D0–D5), próximos passos e pendências fica em [docs/ro
 - Ficha pública também atualiza em tempo real sem login; a sala pública é separada, valida `is_public`, aceita senha pelo cookie da ficha e é encerrada ao despublicar.
 - Redirects antigos, `/comandos` com `410`, `robots.txt` e `sitemap.xml`.
 - Notificações toast globais para sucesso, aviso e erro, com ação, tempo configurável, fila e acessibilidade.
-- Open Graph com imagem gerada em `public/og/kami-site.png`.
+- Open Graph com imagens em `public/og/` (home, índice e artigos de tutoriais e macro público) e preview de link dos tutoriais e macros públicos com título, descrição, imagem e Twitter card.
 
 ## Requisitos
 
@@ -87,6 +89,7 @@ estatísticas como indisponíveis; `/api/health` continua respondendo `200`.
 | `EMAIL_FROM`                 | servidor | remetente verificado no Resend (ex.: `Kami <nao-responder@kamiapp.com.br>`)                                                  |
 | `EMAIL_DAILY_LIMIT`          | servidor | teto global de e-mails por dia calendário UTC (padrão `100`)                                                                 |
 | `EMAIL_MONTHLY_LIMIT`        | servidor | teto global de e-mails por mês calendário UTC (padrão `3000`)                                                                |
+| `ABUSE_GUARD_ENABLED`        | servidor | `true`/`false`; desliga o abuse guard apenas fora de produção (padrão `true`; o E2E local usa `false`)                       |
 | `LOG_LEVEL`                  | servidor | `debug`, `info`, `warn` ou `error`                                                                                           |
 | `INSTANCE_NAME`              | servidor | nome lógico da instância (logs e Socket.IO; padrão hostname)                                                                 |
 | `LOGGER_URL`                 | servidor | URL do kami-logger; opcional, junto com `LOGGER_TOKEN`                                                                       |
@@ -137,9 +140,12 @@ Os testes de login bem-sucedido usam uma conta de teste local. Defina
 ignorados. O teste de cadastro bem-sucedido só roda com `E2E_REGISTER=1` e cria
 uma conta descartável com username e e-mail únicos. Nunca use uma conta real de produção.
 
-O estado atual tem 137 testes unitários e 54 E2E. O rate limit de login é em memória por
-processo; várias execuções seguidas do E2E no mesmo servidor podem responder `429`.
-Reinicie o servidor para zerar o contador.
+A suíte unitária e a E2E foram ampliadas junto com o sistema de macros (documentos,
+interpretador, schema, clone e tempo real) e com os tutoriais (conteúdo, busca/destaque,
+índice, artigo com índice lateral e exemplo executável); rode `npm run test` e
+`npm run test:e2e` para o estado atual. O rate limit de login é em memória por processo;
+várias execuções seguidas do E2E no mesmo servidor podem responder `429`. Reinicie o servidor
+para zerar o contador.
 
 ## Estrutura
 
@@ -184,39 +190,53 @@ O histórico existente foi copiado do bot preservando nomes e checksums. Antes d
 primeira migration nova, `db:diff` deve sair vazio. Se houver drift, reconcilie
 antes de criar qualquer migration. O guia completo está em [prisma/README.md](prisma/README.md).
 
+A migration `20261222190000_site_macros` dropa a tabela legada `macros` (sem backup, decisão
+do dono), cria `site_macros` e concede DML à role de runtime e `USAGE, SELECT` na sequence
+`site_macros_id_seq`, que é uma tabela exclusiva do site. O bot (`Kami-Bot-HTTP`) não executa
+macros: ao renderizar uma seção Macro (`type: 6`) deve exibir o aviso informativo “Seção de
+macros disponível apenas no site” sem quebrar o restante da ficha; remover o model `macros`
+do espelho na próxima atualização do bot e coordenar antes de enviar fichas com seção Macro
+via IRT.
+
 ## Rotas principais
 
-| Rota                                       | Comportamento                              |
-| ------------------------------------------ | ------------------------------------------ |
-| `/`                                        | Landing                                    |
-| `/termos`, `/privacidade`                  | Jurídico PT-BR                             |
-| `/terms`, `/privacy`                       | Jurídico EN                                |
-| `/cadastrar`                               | Cadastro com username, e-mail e senha      |
-| `/entrar`                                  | Login com e-mail e senha                   |
-| `/esqueci-senha`                           | Solicitação de recuperação de senha        |
-| `/redefinir-senha`                         | Nova senha via link com token no fragmento |
-| `/painel`                                  | Visão geral autenticada com `noindex`      |
-| `/fichas`                                  | Lista editável de fichas                   |
-| `/:userId/ficha/:sheetName`                | Editor/leitura do dono e ficha pública     |
-| `/fichas/:id`                              | `302` para `/:userId/ficha/:sheetName`     |
-| `/ao-vivo`                                 | Fichas vinculadas ao Discord (IRT)         |
-| `/macros`                                  | Macros somente leitura                     |
-| `/configuracoes`                           | Conta, username e senha                    |
-| `/sair`                                    | Confirmação de logout                      |
-| `/login`, `/logout`, `/dashboard`, `/sync` | `302` para `/entrar`, `/sair` e `/painel`  |
-| `/ficha/:userId/:sheetName`                | `302` para a URL canônica da ficha         |
-| `/comandos`                                | `410 Gone`                                 |
-| `/convite`, `/suporte`                     | `302` para o Discord                       |
-| `/tutoriais`, `/macro/:id/:nome`           | `302` para a landing ou seção de recursos  |
+| Rota                                       | Comportamento                                                                    |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
+| `/`                                        | Landing                                                                          |
+| `/termos`, `/privacidade`                  | Jurídico PT-BR                                                                   |
+| `/terms`, `/privacy`                       | Jurídico EN                                                                      |
+| `/cadastrar`                               | Cadastro com username, e-mail e senha                                            |
+| `/entrar`                                  | Login com e-mail e senha                                                         |
+| `/esqueci-senha`                           | Solicitação de recuperação de senha                                              |
+| `/redefinir-senha`                         | Nova senha via link com token no fragmento                                       |
+| `/painel`                                  | Visão geral autenticada com `noindex`                                            |
+| `/fichas`                                  | Lista editável de fichas                                                         |
+| `/:userId/ficha/:sheetName`                | Editor/leitura do dono e ficha pública (inclui seção Macro)                      |
+| `/fichas/:id`                              | `302` para `/:userId/ficha/:sheetName`                                           |
+| `/ao-vivo`                                 | Fichas vinculadas ao Discord (IRT)                                               |
+| `/macros`                                  | Lista e editor de documentos Macro (privada)                                     |
+| `/macro/:userId/:macroName`                | Página do Macro: editor do dono no layout do painel; visitante no layout público |
+| `/configuracoes`                           | Conta, username e senha                                                          |
+| `/sair`                                    | Confirmação de logout                                                            |
+| `/login`, `/logout`, `/dashboard`, `/sync` | `302` para `/entrar`, `/sair` e `/painel`                                        |
+| `/ficha/:userId/:sheetName`                | `302` para a URL canônica da ficha                                               |
+| `/comandos`                                | `410 Gone`                                                                       |
+| `/convite`, `/suporte`                     | `302` para o Discord                                                             |
+| `/tutoriais`                               | Índice de tutoriais com busca local (título, tags e conteúdo)                    |
+| `/tutoriais/:slug`                         | Artigo do tutorial com índice lateral e exemplo executável                       |
 
 ## Imagens e marca
 
 - Hero: `public/exemplos/exemplo-discord.webp`, captura real do Kami no Discord.
 - Ficha de amostra: `public/placeholders/placeholder.webp`, placeholder de marca.
-- Open Graph: `public/og/kami-site.png`, 1200x630, mantido em PNG por compatibilidade
-  com os previews do Discord e de outras redes.
-- O card OG é gerado por `python scripts/gerar-og.py`; ele usa as fontes e a marca
-  que já estão em `public/`.
+- Open Graph: `public/og/kami-site.png` (home, 1200x630), `public/og/tutoriais.png`
+  (índice de tutoriais), `public/og/tutoriais/<slug>.png` (um card por tutorial) e
+  `public/og/macro.png` (macro público), todos em PNG por compatibilidade com os
+  previews do Discord e de outras redes.
+- Os cards OG são gerados por `python scripts/gerar-og.py`; ele lê `slug`, `title`,
+  `summary` e `readingMinutes` de `shared/content/tutorials/pt-br/*.tutorial.ts` e usa
+  as fontes e a marca que já estão em `public/`. Rode-o de novo ao criar ou alterar um
+  tutorial.
 - `design/source/` fica fora do Git e do build; não há arte gerada por IA sendo
   servida pelo site.
 

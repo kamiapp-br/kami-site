@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3';
 import type { SheetDetail, SheetErrorResponse } from '~~/shared/types/sheet';
 import { resolveSheetError } from '../../services/sheet-errors';
-import { sheetService } from '../../services/sheet.service';
+import { attachSheetMacros, sheetService } from '../../services/sheet.service';
 import { getAuthUser } from '../../utils/auth-context';
 import { logger } from '../../logs';
 
@@ -21,7 +21,7 @@ export default defineEventHandler(async (event: H3Event): Promise<SheetDetail | 
     }
 
     try {
-        return await sheetService.getSheet(user.id, sheetId);
+        return await attachSheetMacros(await sheetService.getSheet(user.id, sheetId));
     } catch (error) {
         const failure = resolveSheetError(error);
 

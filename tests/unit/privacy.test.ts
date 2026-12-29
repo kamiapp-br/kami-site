@@ -102,11 +102,13 @@ function buildExportRows() {
         macro: {
             id: 9,
             macro_name: 'Ataque',
-            macros: { rolagens: [1, 2] },
+            document: { rolagens: [1, 2] },
             is_public: false,
             last_use: iso('2026-02-06T00:00:00.000Z'),
             created_at: iso('2026-01-06T00:00:00.000Z'),
-            token_hash: 'macro-hash-secreto'
+            token_hash: 'macro-hash-secreto',
+            password_protected: true,
+            password_hash: 'macro-password-hash-secreto'
         },
         configuration: {
             language: 'pt-br',
@@ -218,7 +220,7 @@ function createExportHarness(
             return [rows.sheet];
         }
 
-        if (text.includes('FROM macros')) {
+        if (text.includes('FROM site_macros')) {
             return [rows.macro];
         }
 
@@ -374,7 +376,12 @@ describe('privacidade: exportação de dados', () => {
             lastSyncedAt: '2026-02-04T00:00:00.000Z',
             syncFailures: 2
         });
-        expect(report.macros[0]).toMatchObject({ id: 9, name: 'Ataque', content: { rolagens: [1, 2] } });
+        expect(report.macros[0]).toMatchObject({
+            id: 9,
+            name: 'Ataque',
+            content: { rolagens: [1, 2] },
+            passwordProtected: true
+        });
         expect(report.configuration).toMatchObject({ language: 'pt-br', secretRoll: true, secretSend: true });
         expect(report.announcementsSeen[0]).toMatchObject({
             announcementId: 5,
@@ -427,6 +434,7 @@ describe('privacidade: exportação de dados', () => {
             'ficha-hash-secreta',
             'vinculo-hash-secreto',
             'macro-hash-secreto',
+            'macro-password-hash-secreto',
             'config-segredo-secreto',
             'sessao-hash-secreta',
             'codigo-hash-secreto'
@@ -437,6 +445,7 @@ describe('privacidade: exportação de dados', () => {
         const notice = report.notice.notIncluded.join(' ');
         expect(notice).toContain('password');
         expect(notice).toContain('sheet_password');
+        expect(notice).toContain('site_macros.password_hash');
         expect(notice).toContain('token_hash');
         expect(notice).toContain('code_hash');
         expect(notice).toContain('action_tokens');
@@ -484,7 +493,7 @@ describe('privacidade: exportação de dados', () => {
             listCalls,
             'FROM irt_sheets WHERE user_id = $1 OR sheet_id IN (SELECT id FROM sheets WHERE user_id = $2)'
         );
-        const macrosCall = findCall(listCalls, 'FROM macros WHERE user_id = $1 ORDER BY id');
+        const macrosCall = findCall(listCalls, 'FROM site_macros WHERE user_id = $1 ORDER BY id');
         const announcementsCall = findCall(listCalls, 'FROM announcements_seen WHERE user_id = $1 ORDER BY id');
         const moderationCall = findCall(listCalls, 'FROM blocked_users WHERE user_id = $1 ORDER BY id');
         const sessionsCall = findCall(listCalls, 'FROM site_sessions WHERE user_id = $1 ORDER BY id');
@@ -523,6 +532,12 @@ describe('privacidade: exportação de dados', () => {
 
         const syncCodeColumns = selectList(normalizeSql(syncCodesCall));
         expect(syncCodeColumns).not.toContain('code_hash');
+
+        const macroColumns = selectList(normalizeSql(macrosCall));
+        expect(macroColumns).toContain('document');
+        expect(macroColumns).toContain('is_public');
+        expect(macroColumns).toContain("(password_hash IS NOT NULL AND password_hash <> '') AS password_protected");
+        expect(macroColumns).not.toMatch(/(^|,)\s*password_hash\s*(,|$)/);
     });
 
     it('deriva passwordProtected da flag e ignora senha devolvida pelo banco', async () => {
@@ -573,7 +588,7 @@ describe('privacidade: exportação de dados', () => {
     });
 
     it('propaga erro de consulta sem devolver relatório parcial', async () => {
-        const listFailure = createExportHarness({ failOn: 'FROM macros' });
+        const listFailure = createExportHarness({ failOn: 'FROM site_macros' });
         await expect(listFailure.service.exportAccountData(42)).rejects.toThrow('falha simulada');
 
         const oneFailure = createExportHarness({ failOn: 'FROM users_config' });
@@ -593,7 +608,7 @@ describe('privacidade: exclusão de conta', () => {
         expect(deleteCalls).toEqual([
             'DELETE FROM irt_sheets',
             'DELETE FROM sheets',
-            'DELETE FROM macros',
+            'DELETE FROM site_macros',
             'DELETE FROM users_config',
             'DELETE FROM blocked_users',
             'DELETE FROM announcements_seen',
@@ -655,7 +670,7 @@ describe('privacidade: exclusão de conta', () => {
     });
 
     it('faz rollback quando uma exclusão falha no meio da transação', async () => {
-        const harness = createDeleteHarness({ failOn: 'DELETE FROM macros' });
+        const harness = createDeleteHarness({ failOn: 'DELETE FROM site_macros' });
 
         await expect(harness.service.deleteAccount(42)).rejects.toThrow('falha simulada');
         expect(harness.isRolledBack()).toBe(true);

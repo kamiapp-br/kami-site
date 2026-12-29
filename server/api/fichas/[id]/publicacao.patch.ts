@@ -2,7 +2,7 @@ import type { H3Event } from 'h3';
 import type { SheetDetail, SheetErrorResponse } from '~~/shared/types/sheet';
 import { sheetSharingSchema } from '../../../schemas/sheet';
 import { resolveSheetError } from '../../../services/sheet-errors';
-import { sheetService } from '../../../services/sheet.service';
+import { attachSheetMacros, sheetService } from '../../../services/sheet.service';
 import { getAuthUser } from '../../../utils/auth-context';
 import { logger } from '../../../logs';
 import { readLimitedJsonBody, RequestBodyTooLargeError } from '../../../utils/request-body';
@@ -62,17 +62,18 @@ export default defineEventHandler(async (event: H3Event): Promise<SheetDetail | 
             isPublic: parsed.data.isPublic,
             password: parsed.data.password
         });
+        const detail = await attachSheetMacros(sheet);
 
         log.info('Compartilhamento da ficha atualizado', {
             event: 'sheet.publication.updated',
             user_id: user.id,
-            sheet_id: sheet.id,
-            sheet_name: sheet.name,
-            is_public: sheet.isPublic,
-            has_password: sheet.hasPassword,
+            sheet_id: detail.id,
+            sheet_name: detail.name,
+            is_public: detail.isPublic,
+            has_password: detail.hasPassword,
             password_changed: parsed.data.password !== undefined
         });
-        return sheet;
+        return detail;
     } catch (error) {
         const failure = resolveSheetError(error);
 

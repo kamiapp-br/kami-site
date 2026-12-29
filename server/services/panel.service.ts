@@ -1,13 +1,7 @@
 import type { QueryResultRow } from 'pg';
 import SQL from 'sql-template-strings';
-import type {
-    LiveSheetItem,
-    MacroListItem,
-    PanelAccount,
-    PanelResponse,
-    PanelSummary,
-    SheetListItem
-} from '~~/shared/types/panel';
+import type { MacroListItem } from '~~/shared/types/macro';
+import type { LiveSheetItem, PanelAccount, PanelResponse, PanelSummary, SheetListItem } from '~~/shared/types/panel';
 import { query, queryOne } from '../utils/database';
 
 export interface AccountRow extends QueryResultRow {
@@ -48,9 +42,13 @@ export interface LiveSheetRow extends QueryResultRow {
 
 export interface MacroRow extends QueryResultRow {
     id: number;
+    user_id: number;
     macro_name: string;
     is_public: boolean;
+    has_password: boolean;
+    button_count: string | number;
     last_use: Date;
+    created_at: Date;
 }
 
 export interface PanelDependencies {
@@ -123,9 +121,13 @@ function toLiveSheet(row: LiveSheetRow): LiveSheetItem {
 function toMacro(row: MacroRow): MacroListItem {
     return {
         id: row.id,
+        userId: row.user_id,
         name: row.macro_name,
-        isPublic: row.is_public,
-        updatedAt: toIso(row.last_use)
+        isPublic: Boolean(row.is_public),
+        hasPassword: Boolean(row.has_password),
+        buttonCount: requireCount(row.button_count, 'site_macros.button_count'),
+        updatedAt: toIso(row.last_use),
+        createdAt: toIso(row.created_at)
     };
 }
 
@@ -161,7 +163,7 @@ export function createPanelService(dependencies: Partial<PanelDependencies> = {}
                         INNER JOIN irt_sheets i ON i.sheet_id = s.id
                         WHERE s.user_id = ${userId}
                     ) AS live_sheets,
-                    (SELECT COUNT(*) FROM macros WHERE user_id = ${userId}) AS macros
+                    (SELECT COUNT(*) FROM site_macros WHERE user_id = ${userId}) AS macros
             `));
     const findSheets =
         dependencies.findSheets ??
@@ -195,8 +197,24 @@ export function createPanelService(dependencies: Partial<PanelDependencies> = {}
         dependencies.findMacros ??
         ((userId: number, limit: number) =>
             query<MacroRow>(SQL`
-                SELECT id, macro_name, is_public, last_use
-                FROM macros
+                SELECT
+                    id,
+                    user_id,
+                    macro_name,
+                    is_public,
+                    password_hash IS NOT NULL AND password_hash <> '' AS has_password,
+                    COALESCE(
+                        jsonb_array_length(
+                            CASE
+                                WHEN jsonb_typeof(document->'buttons') = 'array' THEN document->'buttons'
+                                ELSE '[]'::jsonb
+                            END
+                        ),
+                        0
+                    ) AS button_count,
+                    last_use,
+                    created_at
+                FROM site_macros
                 WHERE user_id = ${userId}
                 ORDER BY last_use DESC
                 LIMIT ${clampLimit(limit)}

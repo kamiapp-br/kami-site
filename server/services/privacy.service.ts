@@ -75,8 +75,9 @@ interface LiveLinkExportRow extends QueryResultRow {
 interface MacroExportRow extends QueryResultRow {
     id: number;
     macro_name: string;
-    macros: unknown;
+    document: unknown;
     is_public: boolean;
+    password_protected: boolean;
     last_use: Date | string | null;
     created_at: Date | string | null;
 }
@@ -154,7 +155,7 @@ export const ACCOUNT_EXPORT_NOTICE: AccountDataExportNotice = {
     retention:
         'Logs técnicos de acesso e eventos podem permanecer no logger remoto por até 90 dias. Mensagens enviadas no Discord e backups seguem as políticas próprias desses serviços.',
     notIncluded: [
-        'Senha da conta (password) e senha das fichas (sheet_password), mesmo em hash',
+        'Senha da conta (password), senha das fichas (sheet_password) e senha dos macros (site_macros.password_hash), mesmo em hash',
         'Hashes de sessão e de tokens internos (token_hash, code_hash, action_tokens.token_hash)',
         'Tokens internos de redefinição de senha e de vínculo (action_tokens)',
         'Logs técnicos mantidos no logger remoto por até 90 dias',
@@ -255,11 +256,12 @@ export function createPrivacyService(dependencies: Partial<PrivacyDependencies> 
             SELECT
                 id,
                 macro_name,
-                macros,
+                document,
                 is_public,
+                (password_hash IS NOT NULL AND password_hash <> '') AS password_protected,
                 last_use,
                 created_at
-            FROM macros
+            FROM site_macros
             WHERE user_id = ${userId}
             ORDER BY id
         `)) as MacroExportRow[];
@@ -397,8 +399,9 @@ export function createPrivacyService(dependencies: Partial<PrivacyDependencies> 
         const macros: AccountExportMacro[] = macroRows.map(row => ({
             id: row.id,
             name: row.macro_name,
-            content: row.macros,
+            content: row.document,
             isPublic: Boolean(row.is_public),
+            passwordProtected: Boolean(row.password_protected),
             lastUse: toIsoOrNull(row.last_use),
             createdAt: toIsoOrNull(row.created_at)
         }));
@@ -509,7 +512,7 @@ export function createPrivacyService(dependencies: Partial<PrivacyDependencies> 
                    OR sheet_id IN (SELECT id FROM sheets WHERE user_id = ${userId})
             `);
             await client.query(SQL`DELETE FROM sheets WHERE user_id = ${userId}`);
-            await client.query(SQL`DELETE FROM macros WHERE user_id = ${userId}`);
+            await client.query(SQL`DELETE FROM site_macros WHERE user_id = ${userId}`);
             await client.query(SQL`DELETE FROM users_config WHERE user_id = ${userId}`);
             await client.query(SQL`DELETE FROM blocked_users WHERE user_id = ${userId}`);
             await client.query(SQL`DELETE FROM announcements_seen WHERE user_id = ${userId}`);

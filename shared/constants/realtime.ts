@@ -28,7 +28,10 @@ export const REALTIME_EVENTS = {
     sheetUnpublished: 'sheet.unpublished',
     sheetAccessChanged: 'sheet.access_changed',
     userLinked: 'user.linked',
-    userMerged: 'user.merged'
+    userMerged: 'user.merged',
+    macroExecutionStarted: 'macro.execution.started',
+    macroExecutionStep: 'macro.execution.step',
+    macroExecutionFinished: 'macro.execution.finished'
 } as const;
 
 /** Client-to-server events. */
@@ -36,7 +39,10 @@ export const REALTIME_CLIENT_EVENTS = {
     subscribeSheet: 'sheet.subscribe',
     unsubscribeSheet: 'sheet.unsubscribe',
     subscribePublicSheet: 'public-sheet.subscribe',
-    unsubscribePublicSheet: 'public-sheet.unsubscribe'
+    unsubscribePublicSheet: 'public-sheet.unsubscribe',
+    macroExecutionStarted: 'macro.execution.started',
+    macroExecutionStep: 'macro.execution.step',
+    macroExecutionFinished: 'macro.execution.finished'
 } as const;
 
 /** Header used by trusted services during the Socket.IO handshake. */

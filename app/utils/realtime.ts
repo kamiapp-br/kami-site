@@ -1,12 +1,28 @@
 import { io, type Socket } from 'socket.io-client';
 import { readonly, ref } from 'vue';
 import { REALTIME_PATH } from '~~/shared/constants/realtime';
+import type {
+    MacroExecutionAck,
+    MacroExecutionFinishPayload,
+    MacroExecutionFinishedEvent,
+    MacroExecutionStartPayload,
+    MacroExecutionStartedEvent,
+    MacroExecutionStepEvent,
+    MacroExecutionStepsPayload
+} from '~~/shared/types/macro';
 import type { ClientToServerEvents, ServerToClientEvents, SheetSubscribeResponse } from '~~/shared/types/realtime';
 
 export type RealtimeSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 export type RealtimeStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
 
+export interface MacroExecutionEventHandlers {
+    started?: (event: MacroExecutionStartedEvent) => void;
+    step?: (event: MacroExecutionStepEvent) => void;
+    finished?: (event: MacroExecutionFinishedEvent) => void;
+}
+
 const SUBSCRIBE_TIMEOUT_MS = 5000;
+const MACRO_ACK_TIMEOUT_MS = 5000;
 
 let socket: RealtimeSocket | null = null;
 let hasConnected = false;
@@ -114,6 +130,88 @@ export function unsubscribePublicSheet(sheetId: number): void {
     if (socket?.connected) {
         socket.emit('public-sheet.unsubscribe', { sheetId });
     }
+}
+
+function emitMacroWithAck(
+    sender: (current: RealtimeSocket, callback: (response: MacroExecutionAck) => void) => void
+): Promise<MacroExecutionAck> {
+    const current = socket;
+
+    if (!current?.connected) {
+        return Promise.resolve({ ok: false });
+    }
+
+    return new Promise(resolve => {
+        const timer = setTimeout(() => resolve({ ok: false }), MACRO_ACK_TIMEOUT_MS);
+
+        sender(current, response => {
+            clearTimeout(timer);
+            resolve(response ?? { ok: false });
+        });
+    });
+}
+
+export function publishMacroExecutionStart(payload: MacroExecutionStartPayload): Promise<MacroExecutionAck> {
+    return emitMacroWithAck((current, callback) => {
+        current.emit('macro.execution.started', payload, callback);
+    });
+}
+
+/** Envia um lote de passos com os metadados da seção, macro e botão. */
+export function publishMacroExecutionSteps(payload: MacroExecutionStepsPayload): Promise<MacroExecutionAck> {
+    return emitMacroWithAck((current, callback) => {
+        current.emit('macro.execution.step', payload, callback);
+    });
+}
+
+export function publishMacroExecutionFinish(payload: MacroExecutionFinishPayload): Promise<MacroExecutionAck> {
+    return emitMacroWithAck((current, callback) => {
+        current.emit('macro.execution.finished', payload, callback);
+    });
+}
+
+export function onMacroExecutionEvents(handlers: MacroExecutionEventHandlers): () => void {
+    const current = socket;
+
+    if (!current) {
+        return () => undefined;
+    }
+
+    const handleStarted = (event: MacroExecutionStartedEvent): void => {
+        handlers.started?.(event);
+    };
+    const handleStep = (event: MacroExecutionStepEvent): void => {
+        handlers.step?.(event);
+    };
+    const handleFinished = (event: MacroExecutionFinishedEvent): void => {
+        handlers.finished?.(event);
+    };
+
+    if (handlers.started) {
+        current.on('macro.execution.started', handleStarted);
+    }
+
+    if (handlers.step) {
+        current.on('macro.execution.step', handleStep);
+    }
+
+    if (handlers.finished) {
+        current.on('macro.execution.finished', handleFinished);
+    }
+
+    return () => {
+        if (handlers.started) {
+            current.off('macro.execution.started', handleStarted);
+        }
+
+        if (handlers.step) {
+            current.off('macro.execution.step', handleStep);
+        }
+
+        if (handlers.finished) {
+            current.off('macro.execution.finished', handleFinished);
+        }
+    };
 }
 
 export function disconnectRealtime(): void {
