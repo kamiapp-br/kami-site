@@ -13,6 +13,7 @@ export interface DiscordMergePreview {
     sheetLimit: number | null;
     exceedsSheetLimit: boolean;
     duplicateSheetNames: string[];
+    duplicateMacroNames: string[];
     canMerge: boolean;
     blockedReason: 'full_account' | null;
 }
@@ -50,6 +51,8 @@ export interface DiscordLinkErrorResponse {
         | 'discord_already_linked'
         | 'discord_full_account'
         | 'discord_duplicate_sheet_names'
+        | 'discord_duplicate_macro_names'
         | 'discord_link_unavailable';
     duplicateSheetNames?: string[];
+    duplicateMacroNames?: string[];
 }

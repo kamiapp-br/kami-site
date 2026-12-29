@@ -1,5 +1,21 @@
 import { z } from 'zod';
-import { SHEET_DESCRIPTION_MAX_LENGTH, SHEET_TEXT_MAX_LENGTH } from '~~/shared/constants/sheet';
+import {
+    SHEET_ATTRIBUTE_NAME_MAX_LENGTH,
+    SHEET_ATTRIBUTE_NAME_MIN_LENGTH,
+    SHEET_BAR_VALUE_MAX_DIGITS,
+    SHEET_DESCRIPTION_MAX_LENGTH,
+    SHEET_IMAGE_MAX_LENGTH,
+    SHEET_LIST_ITEMS_MAX,
+    SHEET_LIST_QUANTITY_MAX_LENGTH,
+    SHEET_NUMBER_MAX_LENGTH,
+    SHEET_STATUS_MAX,
+    SHEET_STATUS_NAME_MAX_LENGTH,
+    SHEET_TABLE_CELL_MAX_LENGTH,
+    SHEET_TABLE_COLUMNS_MAX,
+    SHEET_TABLE_COLUMNS_MIN,
+    SHEET_TABLE_ROWS_MAX,
+    SHEET_TEXT_MAX_LENGTH
+} from '~~/shared/constants/sheet';
 import {
     clampAttributeRows,
     clampAttributeSpan,
@@ -21,28 +37,32 @@ import type {
     SheetListValue,
     SheetSection,
     SheetSectionHeader,
-    SheetSectionType
+    SheetSectionType,
+    SheetMacroRefValue
 } from '~~/shared/types/sheet';
 
 export const SHEET_NAME_MAX_LENGTH = 32;
 export const SHEET_SECTION_NAME_MIN_LENGTH = 2;
 export const SHEET_SECTION_NAME_MAX_LENGTH = 20;
 export const SHEET_SECTIONS_MAX = 50;
-export const SHEET_ATTRIBUTE_NAME_MIN_LENGTH = 1;
-export const SHEET_ATTRIBUTE_NAME_MAX_LENGTH = 32;
 export const SHEET_ATTRIBUTES_MAX = 200;
-export { SHEET_DESCRIPTION_MAX_LENGTH, SHEET_TEXT_MAX_LENGTH };
-export const SHEET_NUMBER_MAX_LENGTH = 32;
-export const SHEET_IMAGE_MAX_LENGTH = 2048;
-export const SHEET_LIST_ITEMS_MAX = 100;
-export const SHEET_LIST_QUANTITY_MAX_LENGTH = 32;
-export const SHEET_BAR_VALUE_MAX_DIGITS = 32;
-export const SHEET_STATUS_MAX = 32;
-export const SHEET_STATUS_NAME_MAX_LENGTH = 32;
-export const SHEET_TABLE_COLUMNS_MIN = 2;
-export const SHEET_TABLE_COLUMNS_MAX = 8;
-export const SHEET_TABLE_ROWS_MAX = 100;
-export const SHEET_TABLE_CELL_MAX_LENGTH = 128;
+export {
+    SHEET_ATTRIBUTE_NAME_MAX_LENGTH,
+    SHEET_ATTRIBUTE_NAME_MIN_LENGTH,
+    SHEET_BAR_VALUE_MAX_DIGITS,
+    SHEET_DESCRIPTION_MAX_LENGTH,
+    SHEET_IMAGE_MAX_LENGTH,
+    SHEET_LIST_ITEMS_MAX,
+    SHEET_LIST_QUANTITY_MAX_LENGTH,
+    SHEET_NUMBER_MAX_LENGTH,
+    SHEET_STATUS_MAX,
+    SHEET_STATUS_NAME_MAX_LENGTH,
+    SHEET_TABLE_CELL_MAX_LENGTH,
+    SHEET_TABLE_COLUMNS_MAX,
+    SHEET_TABLE_COLUMNS_MIN,
+    SHEET_TABLE_ROWS_MAX,
+    SHEET_TEXT_MAX_LENGTH
+} from '~~/shared/constants/sheet';
 
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/;
 const SHEET_NAME_FORBIDDEN = /['$%]/;
@@ -288,17 +308,42 @@ const sheetAttributeSchema = z.discriminatedUnion('type', [
         ...attributeBaseShape,
         type: z.literal(6),
         value: tableValueSchema
+    }),
+    z.object({
+        ...attributeBaseShape,
+        type: z.literal(7),
+        value: z.object({ macroId: z.number().int().positive() })
     })
 ]);
 
 export const sheetSectionSchema = z
     .object({
         name: sectionNameSchema,
-        type: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+        type: z.union([
+            z.literal(0),
+            z.literal(1),
+            z.literal(2),
+            z.literal(3),
+            z.literal(4),
+            z.literal(5),
+            z.literal(6)
+        ]),
         position: positionSchema,
         attributes: z.array(sheetAttributeSchema).max(SHEET_ATTRIBUTES_MAX)
     })
     .superRefine((section, context) => {
+        if (section.type === 6) {
+            if (section.attributes.length !== 1 || section.attributes[0]?.type !== 7) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['attributes'],
+                    message: 'A seção de macro aceita exatamente uma referência de macro'
+                });
+            }
+
+            return;
+        }
+
         if (section.type === 1) {
             if (section.attributes.length > 1) {
                 context.addIssue({
@@ -362,7 +407,7 @@ export const sheetSectionSchema = z
         const isHeader = section.type === 2;
 
         section.attributes.forEach((attribute, index) => {
-            if (attribute.type === 5 || attribute.type === 6) {
+            if (attribute.type === 5 || attribute.type === 6 || attribute.type === 7) {
                 context.addIssue({
                     code: 'custom',
                     path: ['attributes', index, 'type'],
@@ -555,7 +600,7 @@ function toPosition(value: unknown, fallback: number): number {
 function toSectionType(value: unknown): SheetSectionType {
     const parsed = typeof value === 'number' ? value : Number(value);
 
-    if (parsed === 1 || parsed === 2 || parsed === 3 || parsed === 4 || parsed === 5) {
+    if (parsed === 1 || parsed === 2 || parsed === 3 || parsed === 4 || parsed === 5 || parsed === 6) {
         return parsed;
     }
 
@@ -565,7 +610,7 @@ function toSectionType(value: unknown): SheetSectionType {
 function toAttributeType(value: unknown): SheetAttributeType {
     const parsed = typeof value === 'number' ? value : Number(value);
 
-    if (parsed === 1 || parsed === 2 || parsed === 3 || parsed === 4 || parsed === 5 || parsed === 6) {
+    if (parsed === 1 || parsed === 2 || parsed === 3 || parsed === 4 || parsed === 5 || parsed === 6 || parsed === 7) {
         return parsed;
     }
 
@@ -682,6 +727,15 @@ function normalizeTableValue(value: unknown): SheetTableValue {
     return { columns, rows };
 }
 
+function normalizeMacroRefValue(value: unknown): SheetMacroRefValue {
+    const source = isRecord(value) ? value : {};
+    const macroId = Number(source.macroId);
+
+    return {
+        macroId: Number.isInteger(macroId) && macroId > 0 ? Math.trunc(macroId) : 0
+    };
+}
+
 function normalizeAttributeValue(type: SheetAttributeType, value: unknown): SheetAttribute['value'] {
     if (type === 3) {
         return normalizeListValue(value);
@@ -697,6 +751,10 @@ function normalizeAttributeValue(type: SheetAttributeType, value: unknown): Shee
 
     if (type === 6) {
         return normalizeTableValue(value);
+    }
+
+    if (type === 7) {
+        return normalizeMacroRefValue(value);
     }
 
     return toText(value);
@@ -938,17 +996,20 @@ export function normalizeSheetLayout(value: unknown, sections: SheetSection[]): 
 
         const knownAttributes = knownSection.attributes;
         const isGallery = knownSection.type === 4;
-        const columns = isGallery
-            ? clampGalleryColumns(toLayoutColumns(entry.columns))
-            : toLayoutColumns(entry.columns);
-        const rows = isGallery ? undefined : toLayoutRows(entry.rows);
-        const dense = isGallery ? false : entry.dense === true;
+        const isMacro = knownSection.type === 6;
+        const columns = isMacro
+            ? 1
+            : isGallery
+              ? clampGalleryColumns(toLayoutColumns(entry.columns))
+              : toLayoutColumns(entry.columns);
+        const rows = isGallery || isMacro ? undefined : toLayoutRows(entry.rows);
+        const dense = isGallery || isMacro ? false : entry.dense === true;
         const span = toLayoutSpan(entry.span);
         const header = knownSection.type === 2 ? toLayoutHeader(entry.header, knownAttributes) : undefined;
         const attributes: Record<string, SheetLayoutAttribute> = {};
 
         const applyAttribute = (name: unknown, rawAttribute: unknown): void => {
-            if (typeof name !== 'string') {
+            if (isMacro || typeof name !== 'string') {
                 return;
             }
 

@@ -419,6 +419,7 @@ export function createAbuseBlockService(deps: AbuseBlockServiceDependencies = {}
             emit({ ipHash, blockedUntil: result.blockedUntil });
             info('Bloqueio persistente de IP registrado', {
                 event: 'abuse.blocklist.persistent_blocked',
+                ip,
                 ip_hash: ipHash,
                 level: result.level,
                 blocked_until: result.blockedUntil,

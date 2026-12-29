@@ -62,9 +62,13 @@ function createLive(overrides: Partial<LiveSheetRow> = {}): LiveSheetRow {
 function createMacro(overrides: Partial<MacroRow> = {}): MacroRow {
     return {
         id: 9,
+        user_id: 42,
         macro_name: 'Ataque',
         is_public: false,
+        has_password: true,
+        button_count: 2,
         last_use: lastUse,
+        created_at: createdAt,
         ...overrides
     };
 }
@@ -165,9 +169,13 @@ describe('serviço do painel', () => {
         expect(macros).toEqual([
             {
                 id: 9,
+                userId: 42,
                 name: 'Ataque',
                 isPublic: false,
-                updatedAt: lastUse.toISOString()
+                hasPassword: true,
+                buttonCount: 2,
+                updatedAt: lastUse.toISOString(),
+                createdAt: createdAt.toISOString()
             }
         ]);
     });

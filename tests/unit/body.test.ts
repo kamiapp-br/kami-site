@@ -32,8 +32,8 @@ describe('logs/body', () => {
     });
 
     it('só captura APIs JSON fora da deny list', () => {
-        expect(shouldCaptureHttpPayloads('/api/fichas/10')).toBe(true);
-        expect(shouldCaptureHttpPayloads('/api/fichas/10/')).toBe(true);
+        expect(shouldCaptureHttpPayloads('/api/fichas/10')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/fichas/10/')).toBe(false);
         expect(shouldCaptureHttpPayloads('/api/conta')).toBe(true);
         expect(shouldCaptureHttpPayloads('/api/conta/dados')).toBe(false);
         expect(shouldCaptureHttpPayloads('/api/conta/dados/')).toBe(false);
@@ -48,6 +48,24 @@ describe('logs/body', () => {
         expect(shouldCaptureHttpPayloads('/api/conta/discord/codigo')).toBe(false);
         expect(shouldCaptureHttpPayloads('/api/internal/discord/claim')).toBe(false);
         expect(shouldCaptureHttpPayloads('/api/suporte/reportar')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/macros')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/macros/')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/macros/10')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/macro')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/macro/42/golpe')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/macro/42/golpe/acesso')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/macros-extra')).toBe(true);
+        expect(shouldCaptureHttpPayloads('/api/macroeconomia')).toBe(true);
+        expect(shouldCaptureHttpPayloads('/api/ficha')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/ficha/42/minha-ficha')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/ficha/42/minha-ficha/acesso')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/ficha/42/minha-ficha/clonar')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/fichas')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/fichas/10')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/fichas/10/duplicar')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/fichas/por-nome/nome')).toBe(false);
+        expect(shouldCaptureHttpPayloads('/api/fichar')).toBe(true);
+        expect(shouldCaptureHttpPayloads('/api/fichas-extra')).toBe(true);
         expect(shouldCaptureHttpPayloads('/painel')).toBe(false);
         expect(shouldCaptureHttpPayloads('/socket.io/')).toBe(false);
     });

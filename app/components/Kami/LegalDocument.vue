@@ -1,5 +1,5 @@
 <script lang="ts">
-import { defineNuxtComponent, useHead, useRuntimeConfig } from '#app';
+import { defineNuxtComponent, useHead, useRequestURL, useRuntimeConfig } from '#app';
 import type { PropType } from 'vue';
 import { legalReviewPending, type LegalDocument } from '~~/shared/content/legal/types';
 
@@ -17,7 +17,8 @@ export default defineNuxtComponent({
     },
     setup(props) {
         const config = useRuntimeConfig();
-        const siteUrl = String(config.public.siteUrl || 'https://kamiapp.com.br').replace(/\/+$/, '');
+        const configuredSiteUrl = String(config.public.siteUrl || '').replace(/\/+$/, '');
+        const siteUrl = useRequestURL().origin.replace(/\/+$/, '') || configuredSiteUrl || 'https://kamiapp.com.br';
         const url = `${siteUrl}${props.route}`;
         const locale = props.document.language === 'PT-BR' ? 'pt_BR' : 'en_US';
 

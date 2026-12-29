@@ -30,6 +30,9 @@ export default defineComponent({
         };
     },
     computed: {
+        isMacroPage(): boolean {
+            return this.$route.path.startsWith('/macro/');
+        },
         isEditor(): boolean {
             return this.$route.path.startsWith('/fichas/') || /^\/\d+\/ficha(?:\/|$)/.test(this.$route.path);
         },
@@ -39,6 +42,7 @@ export default defineComponent({
         footerLinks(): FooterLink[] {
             const links: FooterLink[] = [
                 { label: 'PAINEL', href: '/painel' },
+                { label: 'TUTORIAIS', href: '/tutoriais' },
                 { label: 'TERMOS', href: '/termos' },
                 { label: 'PRIVACIDADE', href: '/privacidade' }
             ];
@@ -75,10 +79,6 @@ export default defineComponent({
             :discord-url="discordUrl"
             :bot-invite="botInvite"
             authenticated
-            cta="SAIR"
-            short-cta="SAIR"
-            cta-to="/sair"
-            cta-variant="danger"
         />
 
         <nav
@@ -95,6 +95,7 @@ export default defineComponent({
                     :key="link.href"
                     :to="link.href"
                     class="site-painel-nav__link"
+                    :class="{ 'site-painel-nav__link--ativo': link.href === '/macros' && isMacroPage }"
                     active-class="site-painel-nav__link--ativo"
                 >
                     <KamiIcon
@@ -123,6 +124,10 @@ export default defineComponent({
         <KamiFooter
             :links="footerLinks"
             tagline="FICHAS DE RPG PERSONALIZÁVEIS"
-        />
+        >
+            <template #report>
+                <KamiReportProblem />
+            </template>
+        </KamiFooter>
     </div>
 </template>

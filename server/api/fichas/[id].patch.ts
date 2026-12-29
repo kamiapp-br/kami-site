@@ -2,7 +2,7 @@ import type { H3Event } from 'h3';
 import type { SheetDetail, SheetErrorResponse } from '~~/shared/types/sheet';
 import { patchSheetSchema } from '../../schemas/sheet';
 import { resolveSheetError } from '../../services/sheet-errors';
-import { sheetService } from '../../services/sheet.service';
+import { attachSheetMacros, sheetService } from '../../services/sheet.service';
 import { getAuthUser } from '../../utils/auth-context';
 import { logger } from '../../logs';
 import { readLimitedJsonBody, RequestBodyTooLargeError } from '../../utils/request-body';
@@ -71,16 +71,17 @@ export default defineEventHandler(async (event: H3Event): Promise<SheetDetail | 
                   name: parsed.data.name,
                   version: parsed.data.version
               });
+        const detail = await attachSheetMacros(sheet);
 
         log.info(parsed.data.attributes ? 'Ficha atualizada' : 'Ficha renomeada', {
             event: parsed.data.attributes ? 'sheet.updated' : 'sheet.renamed',
             user_id: user.id,
-            sheet_id: sheet.id,
-            sheet_name: sheet.name,
-            is_public: sheet.isPublic,
-            is_legacy: sheet.isLegacy
+            sheet_id: detail.id,
+            sheet_name: detail.name,
+            is_public: detail.isPublic,
+            is_legacy: detail.isLegacy
         });
-        return sheet;
+        return detail;
     } catch (error) {
         const failure = resolveSheetError(error);
 

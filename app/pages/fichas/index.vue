@@ -485,6 +485,12 @@ export default defineNuxtComponent({
                 Crie, edite e organize suas fichas. As fichas vinculadas ao Discord aparecem ao vivo e podem ser
                 editadas normalmente.
             </p>
+            <p class="site-painel__nota">
+                <KamiTutorialLink
+                    to="/tutoriais/monte-uma-ficha"
+                    label="PRIMEIRA VEZ? VEJA COMO MONTAR UMA FICHA"
+                />
+            </p>
         </header>
 
         <KamiEmptyState
@@ -520,6 +526,7 @@ export default defineNuxtComponent({
             >
                 <form
                     class="site-fichas__criar"
+                    novalidate
                     @submit.prevent="handleCreate"
                 >
                     <label

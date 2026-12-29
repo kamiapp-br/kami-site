@@ -66,6 +66,13 @@ export default defineComponent({
                 </template>
             </nav>
 
+            <div
+                v-if="$slots.report"
+                class="site-rodape__reportar"
+            >
+                <slot name="report"></slot>
+            </div>
+
             <p class="site-rodape__meta kami-mono">© {{ year }}</p>
         </div>
     </footer>

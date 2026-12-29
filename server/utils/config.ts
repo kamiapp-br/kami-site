@@ -68,6 +68,10 @@ const environmentSchema = z
             emptyToUndefined,
             z.string().trim().startsWith('klp_', 'LOGGER_TOKEN deve começar com klp_').min(20).optional()
         ),
+        ABUSE_GUARD_ENABLED: z
+            .enum(['true', 'false'])
+            .default('true')
+            .transform(value => value === 'true'),
         LOG_HTTP_PAYLOADS: z
             .enum(['true', 'false'])
             .default('true')
@@ -121,6 +125,14 @@ const environmentSchema = z
             });
         }
 
+        if (data.NODE_ENV === 'production' && !data.ABUSE_GUARD_ENABLED) {
+            context.addIssue({
+                code: 'custom',
+                path: ['ABUSE_GUARD_ENABLED'],
+                message: 'ABUSE_GUARD_ENABLED=false só é permitido fora de produção'
+            });
+        }
+
         const publicEnvironment = normalizePublicEnvironment(data.NUXT_PUBLIC_ENVIRONMENT ?? data.NUXT_PUBLIC_AMBIENTE);
 
         if (publicEnvironment === 'production' && !data.NUXT_PUBLIC_SITE_URL.startsWith('https://')) {
@@ -150,6 +162,7 @@ export interface AppConfig {
     loggerUrl: string | null;
     loggerToken: string | null;
     loggerEnabled: boolean;
+    abuseGuardEnabled: boolean;
     logHttpPayloads: boolean;
     logWsPayloads: boolean;
     logPayloadMaxBytes: number;
@@ -199,6 +212,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         loggerUrl: data.LOGGER_URL ?? null,
         loggerToken: data.LOGGER_TOKEN ?? null,
         loggerEnabled: Boolean(data.LOGGER_URL && data.LOGGER_TOKEN),
+        abuseGuardEnabled: data.ABUSE_GUARD_ENABLED,
         logHttpPayloads: data.LOG_HTTP_PAYLOADS,
         logWsPayloads: data.LOG_WS_PAYLOADS,
         logPayloadMaxBytes: data.LOG_PAYLOAD_MAX_BYTES,

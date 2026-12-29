@@ -31,6 +31,7 @@ describe('loadConfig', () => {
             loggerUrl: null,
             loggerToken: null,
             loggerEnabled: false,
+            abuseGuardEnabled: true,
             logHttpPayloads: true,
             logWsPayloads: true,
             logPayloadMaxBytes: 16384,
@@ -136,6 +137,31 @@ describe('loadConfig', () => {
         });
 
         expect(legacy.publicEnvironment).toBe('test');
+    });
+
+    it('aceita desligar o abuse guard fora de produção e recusa em produção', () => {
+        const development = loadConfig({
+            ...validEnvironment,
+            NODE_ENV: 'development',
+            ABUSE_GUARD_ENABLED: 'false'
+        });
+
+        expect(development.abuseGuardEnabled).toBe(false);
+
+        const test = loadConfig({
+            ...validEnvironment,
+            NODE_ENV: 'test',
+            ABUSE_GUARD_ENABLED: 'false'
+        });
+
+        expect(test.abuseGuardEnabled).toBe(false);
+        expect(() =>
+            loadConfig({
+                ...validEnvironment,
+                NODE_ENV: 'production',
+                ABUSE_GUARD_ENABLED: 'false'
+            })
+        ).toThrow(/ABUSE_GUARD_ENABLED/);
     });
 
     it('exige RESEND_API_KEY e EMAIL_FROM juntos', () => {

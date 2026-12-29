@@ -151,13 +151,14 @@ describe('escalonamento de strikes persistentes de abuso', () => {
             'Bloqueio persistente de IP registrado',
             expect.objectContaining({
                 event: 'abuse.blocklist.persistent_blocked',
+                ip,
                 ip_hash: ipHash,
                 level: 1,
                 blocked_until: firstUntil,
                 reason: 'scanner'
             })
         );
-        expect(JSON.stringify(info.mock.calls)).not.toContain(ip);
+        expect(JSON.stringify(info.mock.calls)).toContain(ip);
         expect(JSON.stringify(warn.mock.calls)).not.toContain(ip);
 
         clock.advance(hour);

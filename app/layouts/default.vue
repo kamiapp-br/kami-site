@@ -39,6 +39,7 @@ export default defineNuxtComponent({
         footerLinks(): FooterLink[] {
             const links: FooterLink[] = [
                 { label: 'RECURSOS', href: '/#recursos' },
+                { label: 'TUTORIAIS', href: '/tutoriais' },
                 { label: 'TERMOS', href: '/termos' },
                 { label: 'PRIVACIDADE', href: '/privacidade' }
             ];
@@ -70,9 +71,8 @@ export default defineNuxtComponent({
             :bot-invite="botInvite"
             :authenticated="Boolean(user)"
             :subtitle="topbarSubtitle"
-            :cta="user ? 'PAINEL' : topbarCta"
-            :short-cta="user ? 'PAINEL' : topbarShortCta"
-            :cta-to="user ? '/painel' : '/entrar'"
+            :cta="topbarCta"
+            :short-cta="topbarShortCta"
             :support="topbarSupport"
             :links="topbarLinks"
         />
@@ -86,6 +86,13 @@ export default defineNuxtComponent({
         <KamiFooter
             :links="footerLinks"
             :tagline="topbarSubtitle"
-        />
+        >
+            <template
+                v-if="user"
+                #report
+            >
+                <KamiReportProblem />
+            </template>
+        </KamiFooter>
     </div>
 </template>

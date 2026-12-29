@@ -13,6 +13,11 @@ import type {
     UserLinkedRealtimeEvent,
     UserMergedRealtimeEvent
 } from '~~/shared/types/realtime';
+import type {
+    MacroExecutionFinishedEvent,
+    MacroExecutionStartedEvent,
+    MacroExecutionStepEvent
+} from '~~/shared/types/macro';
 import type { SheetDetail } from '~~/shared/types/sheet';
 import { publicSheetRoom, sheetRoom, userRoom } from '~~/shared/utils/realtime';
 import { logger } from '../logs';
@@ -254,6 +259,77 @@ export function emitSheetAccessChanged(sheetId: number, userId: number, version:
         });
         return false;
     }
+}
+
+type MacroExecutionServerEvent = MacroExecutionStartedEvent | MacroExecutionStepEvent | MacroExecutionFinishedEvent;
+
+function emitMacroExecutionEvent(event: MacroExecutionServerEvent, isPublic: boolean): boolean {
+    const server = realtimeServer;
+
+    if (!server) {
+        return false;
+    }
+
+    try {
+        const rooms = [sheetRoom(event.sheetId)];
+        let target = server.to(sheetRoom(event.sheetId));
+
+        if (isPublic) {
+            rooms.push(publicSheetRoom(event.sheetId));
+            target = target.to(publicSheetRoom(event.sheetId));
+        }
+
+        switch (event.type) {
+            case 'macro.execution.started':
+                target.emit(event.type, event);
+                break;
+            case 'macro.execution.step':
+                target.emit(event.type, event);
+                break;
+            case 'macro.execution.finished':
+                target.emit(event.type, event);
+                break;
+        }
+
+        logger.logWs({
+            event: event.type,
+            action: 'emit',
+            room: sheetRoom(event.sheetId),
+            sheet_id: event.sheetId,
+            data: {
+                event_id: event.id,
+                event_type: event.type,
+                execution_id: event.executionId,
+                sheet_id: event.sheetId,
+                macro_id: event.macroId,
+                button_id: event.buttonId,
+                ...(event.type === 'macro.execution.finished' ? { status: event.status } : {}),
+                rooms
+            }
+        });
+        return true;
+    } catch (error) {
+        logger.warn('Falha ao emitir execução de macro em tempo real', {
+            event: 'realtime.emit.failed',
+            error,
+            event_id: event.id,
+            event_type: event.type,
+            sheet_id: event.sheetId
+        });
+        return false;
+    }
+}
+
+export function emitMacroExecutionStarted(event: MacroExecutionStartedEvent, isPublic = false): boolean {
+    return emitMacroExecutionEvent(event, isPublic);
+}
+
+export function emitMacroExecutionStep(event: MacroExecutionStepEvent, isPublic = false): boolean {
+    return emitMacroExecutionEvent(event, isPublic);
+}
+
+export function emitMacroExecutionFinished(event: MacroExecutionFinishedEvent, isPublic = false): boolean {
+    return emitMacroExecutionEvent(event, isPublic);
 }
 
 export function emitUserLinked(

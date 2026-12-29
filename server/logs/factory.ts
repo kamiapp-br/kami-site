@@ -37,6 +37,7 @@ const fallbackConfig: AppConfig = {
     loggerUrl: null,
     loggerToken: null,
     loggerEnabled: false,
+    abuseGuardEnabled: true,
     logHttpPayloads: false,
     logWsPayloads: false,
     logPayloadMaxBytes: 16384,

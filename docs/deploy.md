@@ -77,6 +77,15 @@ coloque `prisma migrate` no boot da aplicação. Quando a release também atuali
 o bot, aplique a migration antes de subir a instância ativa: o tratamento de
 `10008 Unknown Message` usa a coluna `irt_sheets.sync_failures`.
 
+A migration `20261222190000_site_macros` cria `site_macros` (exclusiva do site), concede
+DML às roles de runtime (`kami_app`/`kami_prod`) e `USAGE, SELECT` na sequence
+`site_macros_id_seq`, e **dropa a tabela legada `macros` de forma irreversível,
+sem backup lógico pelo site (decisão do dono)**. Confirme o snapshot/backup do cluster antes
+de aplicá-la. O bot (`Kami-Bot-HTTP`) não executa macros: antes de enviar/atualizar fichas com
+seção Macro (`type: 6`) via IRT, coordene para que o renderer do bot exiba o aviso “Seção de
+macros disponível apenas no site” sem quebrar o restante da ficha; na próxima atualização do
+bot, remover o model `macros` do espelho.
+
 Exemplo de preparação das roles (rodar como administrador do cluster, uma vez):
 
 ```sql
@@ -93,7 +102,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     users,
     sheets,
     irt_sheets,
-    macros,
+    site_macros,
     users_config,
     blocked_users,
     announcements_seen,
@@ -121,8 +130,12 @@ Regras:
 - a role de runtime (em produção `kami_prod`; em dev/local `kami_app`) não recebe DDL; a role de migração não é usada pelo runtime;
 - `DELETE` em `users` fica restrito ao fluxo de mesclagem e à exclusão de conta do próprio usuário em `/configuracoes` (mediante senha e confirmação); confirme na migration de grants que a role de runtime efetiva (`kami_prod`/`kami_app`) tem DML nas tabelas apagadas pela exclusão;
 - toda tabela nova entra em `prisma/migrations/` e recebe GRANT para a role de runtime efetiva (o bloco `DO` das migrations novas deve cobrir `kami_app` e `kami_prod` quando existirem);
-- mudanças em tabelas compartilhadas (`users`, `sheets`, `macros`) são coordenadas com o bot;
-- o bot mantém o schema como espelho e não roda mais migrations;
+- mudanças em tabelas compartilhadas (`users`, `sheets` e demais tabelas do bot) são
+  coordenadas com o bot; a tabela legada `macros` foi removida pela migration
+  `20261222190000_site_macros` e `site_macros` é exclusiva do site (entra nos grants de runtime
+  e na sequence `site_macros_id_seq` da própria migration);
+- o bot mantém o schema como espelho (com o model `macros` a ser removido no próximo ajuste) e
+  não roda mais migrations;
 - o site conecta em `127.0.0.1:5432` (HAProxy) e não conhece a topologia do cluster.
 
 ## 4. Segredos
@@ -170,6 +183,7 @@ LOG_LEVEL=info
 INSTANCE_NAME=kami-site-a
 LOGGER_URL=https://logger.kamiapp.com.br
 LOGGER_TOKEN=klp_token-de-ingestao-da-vps
+ABUSE_GUARD_ENABLED=true
 LOG_HTTP_PAYLOADS=true
 LOG_WS_PAYLOADS=true
 LOG_PAYLOAD_MAX_BYTES=16384
@@ -421,6 +435,13 @@ A fumaça da D2.2 acrescenta `/fichas`, `/ao-vivo`, `/macros`, `/configuracoes` 
 e o painel mostra conta, contagens reais, fichas recentes e os vínculos IRT em modo
 somente leitura.
 
+A fumaça de macros acrescenta, com login, `/macros` em `200` com `noindex, nofollow` e
+`cache-control: private, no-store`; uma página pública `/macro/<userId>/<macroName>` de um
+documento publicado responde `200` (ou `401 macro_password_required` quando houver senha sem
+cookie) com `X-Robots-Tag: noindex, nofollow` e `Cache-Control: private, no-store`, fora do
+sitemap; `/macros` anônimo continua em `302` e `robots.txt` mantém `Disallow: /macros` e
+`Disallow: /macro/`.
+
 A fumaça da D3 acrescenta, com login, criar uma ficha descartável, abrir
 `/:userId/ficha/:sheetName`, adicionar um atributo de cada tipo, salvar, recarregar e conferir os
 valores. Edite a mesma ficha em duas abas e confirme o `409` na segunda; exclua no
@@ -438,7 +459,8 @@ promoção.
 - O shutdown do PM2 tem 8 segundos para fechar o pool; não aumente sem revisar o
   tempo de drenagem do Nginx.
 - Backup e restore são responsabilidade do cluster do Postgres; faça um ensaio
-  antes do lançamento.
+  antes do lançamento. A migration `site_macros` dropa a tabela legada `macros` sem backup
+  lógico pelo site; confirme o snapshot do cluster antes do deploy.
 
 ## 12. Problemas comuns
 

@@ -4,7 +4,7 @@ import { captureResponseBody, readRequestBodyForLog, shouldCaptureHttpPayloads, 
 import { createRequestLogContext, requestRawPath, requestRoute } from '../logs/context';
 import { logger } from '../logs';
 import { getConfig } from '../utils/config';
-import { getClientIp } from '../utils/request-metadata';
+import { getClientIp, getUaClass, getUserAgent } from '../utils/request-metadata';
 
 const ignoredPaths = [
     '/_nuxt/',
@@ -14,6 +14,9 @@ const ignoredPaths = [
     '/favicon.ico',
     '/robots.txt',
     '/sitemap.xml',
+    '/sitemaps.xml',
+    '/sitemap_index.xml',
+    '/.well-known/traffic-advice',
     '/socket.io'
 ];
 
@@ -86,6 +89,7 @@ export default defineEventHandler(async (event: H3Event) => {
             request_id: requestId,
             ip: event.context.log?.ip ?? getClientIp(event),
             user_id: userId,
+            ua_class: getUaClass(getUserAgent(event)),
             level: localOnly ? 'debug' : undefined,
             message: isSessionProbe ? 'Sessão ausente na verificação de estado' : undefined,
             remote: !localOnly,

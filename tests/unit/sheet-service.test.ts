@@ -401,6 +401,56 @@ describe('serviço de fichas', () => {
         expect(deps.insertSheet).toHaveBeenCalledWith(42, 'Lyra Voss (cópia)', { Poção: 'Cura' }, true, false, null);
     });
 
+    it('duplicateSheet mantém referências Macro e não consome cota de macros', async () => {
+        const { service, deps } = createService();
+        const attributes = {
+            sections: [
+                {
+                    name: 'Ataques',
+                    type: 6,
+                    position: 0,
+                    attributes: [{ name: 'Documento', type: 7, position: 0, value: { macroId: 10 } }]
+                },
+                {
+                    name: 'Info',
+                    type: 0,
+                    position: 1,
+                    attributes: [{ name: 'Força', type: 0, position: 0, value: '12' }]
+                }
+            ]
+        };
+
+        deps.findSheet.mockResolvedValue(
+            createRow({
+                attributes,
+                sheet_layout: {
+                    sections: {
+                        Ataques: { columns: 5, rows: 3, dense: true, span: 7 },
+                        Info: { columns: 2, attributes: { Força: { span: 2, rows: 1 } } }
+                    }
+                }
+            })
+        );
+        deps.findSheetName.mockResolvedValue(null);
+        deps.insertSheet.mockResolvedValue(createRow({ id: 10, sheet_name: 'Lyra Voss (cópia)', attributes }));
+
+        const detail = await service.duplicateSheet(42, 7);
+
+        expect(detail.name).toBe('Lyra Voss (cópia)');
+        expect(detail.isPublic).toBe(false);
+        expect(detail.hasPassword).toBe(false);
+        expect(deps.countSheets).toHaveBeenCalledTimes(1);
+        expect(deps.insertSheet).toHaveBeenCalledWith(42, 'Lyra Voss (cópia)', attributes, false, false, {
+            sections: {
+                Ataques: { columns: 1, attributes: {}, span: 7 },
+                Info: { columns: 2, attributes: { Força: { span: 2, rows: 1 } }, span: 12 }
+            }
+        });
+        const insertedAttributes = deps.insertSheet.mock.calls[0]?.[2];
+        expect(insertedAttributes.sections[0].attributes[0].value).toEqual({ macroId: 10 });
+        expect(insertedAttributes).toBe(attributes);
+    });
+
     it('duplicateSheet incrementa a numeração da cópia existente', async () => {
         const { service, deps } = createService();
         deps.findSheet.mockResolvedValue(createRow());

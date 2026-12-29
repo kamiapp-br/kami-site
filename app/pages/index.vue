@@ -249,6 +249,53 @@ export default defineNuxtComponent({
         </section>
 
         <section
+            id="macros"
+            class="site-container site-bloco"
+        >
+            <header class="site-secao site-secao--split">
+                <div class="site-secao">
+                    <div class="site-secao__linha">
+                        <p class="site-eyebrow">{{ content.macros.label }}</p>
+                        <span class="site-secao__meta">{{ content.macros.meta }}</span>
+                    </div>
+                    <h2 class="site-secao__titulo">{{ content.macros.title }}</h2>
+                </div>
+                <div class="site-macros__intro">
+                    <p class="site-prosa">{{ content.macros.description }}</p>
+                    <div class="site-macros__acoes">
+                        <KamiButton
+                            variant="primary"
+                            :to="content.macros.actions.primary.to"
+                        >
+                            {{ content.macros.actions.primary.label }}
+                        </KamiButton>
+                        <KamiButton :to="content.macros.actions.secondary.to">
+                            {{ content.macros.actions.secondary.label }}
+                        </KamiButton>
+                    </div>
+                </div>
+            </header>
+
+            <div class="site-macros__grade">
+                <ol class="site-macros__lista">
+                    <li
+                        v-for="highlight in content.macros.highlights"
+                        :key="highlight.code"
+                        class="site-macros__item"
+                    >
+                        <span class="site-macros__codigo">{{ highlight.code }}</span>
+                        <div class="site-macros__item-texto">
+                            <h3>{{ highlight.title }}</h3>
+                            <p>{{ highlight.text }}</p>
+                        </div>
+                    </li>
+                </ol>
+
+                <KamiMacroDemo :data="content.macros.demo" />
+            </div>
+        </section>
+
+        <section
             id="ficha"
             class="site-container site-bloco"
         >

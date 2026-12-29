@@ -61,9 +61,19 @@ qualquer migration. Nunca edite uma migration já aplicada.
 produção ou contra o banco compartilhado. Use um banco local e
 `PRISMA_SHADOW_DATABASE_URL`.
 
-## Bot
+## Site e bot
+
+A migration `20261222190000_site_macros` remove a tabela legada `macros`
+(drop irreversível, sem backup por decisão do dono), cria `site_macros` com
+`document` JSONB, `password_hash`, `last_use` como versão otimista e unicidade
+`(user_id, macro_name)`, e concede DML à role de runtime e `USAGE, SELECT` na
+sequence `site_macros_id_seq`. `site_macros` é exclusiva do site e não precisa
+de espelho no bot.
 
 O `Kami-Bot-HTTP` mantém um espelho do schema apenas para gerar o Prisma Client
 dele. As migrations do bot estão congeladas. Mudanças em tabelas compartilhadas
-(`users`, `sheets`, `macros`) devem ser coordenadas com o bot; tabelas novas
-exclusivas do site podem evoluir aqui.
+(`users`, `sheets` e as demais já refletidas no espelho) devem ser coordenadas
+com o bot; tabelas novas exclusivas do site (`site_*`) podem evoluir aqui. O
+model/uso `macros` deve ser removido do espelho do bot na próxima atualização;
+o bot não executa macros e, ao renderizar seção `type: 6`, deve exibir o aviso
+“Seção de macros disponível apenas no site” sem quebrar o restante da ficha.

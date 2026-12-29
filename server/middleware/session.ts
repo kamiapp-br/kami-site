@@ -2,7 +2,18 @@ import { createSessionService } from '../services/session.service';
 import { logger } from '../logs';
 import { clearSessionCookie, readSessionToken } from '../utils/session-cookie';
 
-const ignoredPrefixes = ['/_nuxt/', '/__nuxt', '/fonts/', '/marca/', '/favicon.ico', '/robots.txt', '/sitemap.xml'];
+const ignoredPrefixes = [
+    '/_nuxt/',
+    '/__nuxt',
+    '/fonts/',
+    '/marca/',
+    '/favicon.ico',
+    '/robots.txt',
+    '/sitemap.xml',
+    '/sitemaps.xml',
+    '/sitemap_index.xml',
+    '/.well-known/traffic-advice'
+];
 const privatePrefixes = ['/painel', '/fichas', '/ao-vivo', '/macros', '/configuracoes'];
 const noindexPrefixes = [
     '/entrar',
@@ -15,7 +26,8 @@ const noindexPrefixes = [
     '/macros',
     '/configuracoes',
     '/sair',
-    '/ficha'
+    '/ficha',
+    '/macro'
 ];
 const noindexPattern = /^\/\d+\/ficha(?:\/|$)/;
 

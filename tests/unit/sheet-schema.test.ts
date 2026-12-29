@@ -1040,6 +1040,94 @@ describe('seção de tabela', () => {
     });
 });
 
+describe('seção de macro', () => {
+    const macroSection = {
+        name: 'Macro',
+        type: 6 as const,
+        position: 0,
+        attributes: [{ name: 'Documento', type: 7 as const, position: 0, value: { macroId: 999 } }]
+    };
+
+    it('exige exatamente uma referência de macro e aceita id inexistente no schema', () => {
+        expect(parseSection(macroSection).success).toBe(true);
+        expect(parseSection({ ...macroSection, attributes: [] }).success).toBe(false);
+        expect(
+            parseSection({
+                ...macroSection,
+                attributes: [
+                    { name: 'Documento', type: 7, position: 0, value: { macroId: 1 } },
+                    { name: 'Outro', type: 7, position: 1, value: { macroId: 2 } }
+                ]
+            }).success
+        ).toBe(false);
+        expect(
+            parseSection({
+                ...macroSection,
+                attributes: [{ name: 'Documento', type: 0, position: 0, value: 'x' }]
+            }).success
+        ).toBe(false);
+        expect(
+            parseSection({
+                ...macroSection,
+                attributes: [{ ...macroSection.attributes[0], value: { macroId: 0 } }]
+            }).success
+        ).toBe(false);
+    });
+
+    it('recusa referência de macro em seção comum', () => {
+        expect(parseSection({ ...macroSection, type: 0 }).success).toBe(false);
+        expect(
+            parseSection({
+                name: 'Status',
+                type: 0,
+                position: 0,
+                attributes: [{ name: 'Documento', type: 7, position: 0, value: { macroId: 3 } }]
+            }).success
+        ).toBe(false);
+    });
+
+    it('normaliza a referência e ignora a seção macro no layout', () => {
+        const normalized = normalizeSheetAttributes({
+            sections: [
+                {
+                    name: 'Macro',
+                    type: 6,
+                    position: 0,
+                    attributes: [{ name: 'Documento', type: 7, position: 0, value: { macroId: '12' } }]
+                }
+            ]
+        });
+
+        expect(normalized.sections[0]?.attributes[0]?.value).toEqual({ macroId: 12 });
+        expect(
+            normalizeSheetLayout(
+                {
+                    sections: {
+                        Macro: {
+                            columns: 5,
+                            rows: 4,
+                            dense: true,
+                            attributes: { Documento: { span: 2, rows: 2 } },
+                            span: 6
+                        }
+                    }
+                },
+                normalized.sections
+            )
+        ).toEqual({
+            sections: {
+                Macro: { columns: 1, attributes: {}, span: 6 }
+            }
+        });
+        expect(
+            normalizeSheetLayout(
+                { sections: { Macro: { columns: 5, attributes: { Documento: { span: 1, rows: 1 } } } } },
+                normalized.sections
+            )
+        ).toBeNull();
+    });
+});
+
 describe('compartilhamento da ficha', () => {
     it('aceita publicar sem senha, com senha nova ou removendo a senha', () => {
         expect(sheetSharingSchema.safeParse({ version, isPublic: true }).success).toBe(true);

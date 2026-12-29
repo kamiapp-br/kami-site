@@ -19,6 +19,7 @@ const baseConfig: AppConfig = {
     loggerUrl: 'https://logger.example.com',
     loggerToken: `klp_${'x'.repeat(32)}`,
     loggerEnabled: true,
+    abuseGuardEnabled: true,
     logHttpPayloads: true,
     logWsPayloads: true,
     logPayloadMaxBytes: 16384,

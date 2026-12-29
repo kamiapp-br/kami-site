@@ -23,6 +23,7 @@ export default defineEventHandler((event: H3Event) => {
         'Disallow: /fichas',
         'Disallow: /ao-vivo',
         'Disallow: /macros',
+        'Disallow: /macro/',
         'Disallow: /configuracoes',
         'Disallow: /sync',
         'Disallow: /ficha',
