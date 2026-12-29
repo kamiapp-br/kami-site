@@ -1,4 +1,13 @@
 import type { AuthUser } from './auth';
+import type {
+    MacroExecutionAck,
+    MacroExecutionFinishPayload,
+    MacroExecutionFinishedEvent,
+    MacroExecutionStartPayload,
+    MacroExecutionStartedEvent,
+    MacroExecutionStepEvent,
+    MacroExecutionStepsPayload
+} from './macro';
 import type { RealtimeServiceRoom } from '../constants/realtime';
 
 export type SheetRealtimeEventType =
@@ -68,6 +77,9 @@ export interface ServerToClientEvents {
     'sheet.access_changed': (event: SheetRealtimeEvent) => void;
     'user.linked': (event: UserLinkedRealtimeEvent) => void;
     'user.merged': (event: UserMergedRealtimeEvent) => void;
+    'macro.execution.started': (event: MacroExecutionStartedEvent) => void;
+    'macro.execution.step': (event: MacroExecutionStepEvent) => void;
+    'macro.execution.finished': (event: MacroExecutionFinishedEvent) => void;
 }
 
 /** Events accepted from browser clients. */
@@ -79,6 +91,18 @@ export interface ClientToServerEvents {
         callback: (response: SheetSubscribeResponse) => void
     ) => void;
     'public-sheet.unsubscribe': (payload: SheetSubscribePayload) => void;
+    'macro.execution.started': (
+        payload: MacroExecutionStartPayload,
+        callback?: (response: MacroExecutionAck) => void
+    ) => void;
+    'macro.execution.step': (
+        payload: MacroExecutionStepsPayload,
+        callback?: (response: MacroExecutionAck) => void
+    ) => void;
+    'macro.execution.finished': (
+        payload: MacroExecutionFinishPayload,
+        callback?: (response: MacroExecutionAck) => void
+    ) => void;
 }
 
 export interface AbuseBlocklistChange {

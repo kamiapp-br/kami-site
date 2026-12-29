@@ -8,6 +8,7 @@ import {
     trapDialogTab,
     unlockDialogScroll
 } from '~/utils/dialog';
+import { trapOverlayHistory, type OverlayHistoryTrap } from '~/utils/history-trap';
 import { notify } from '~/utils/notify';
 import { errorStatus, serverErrorMessage } from '~~/shared/utils/http-error';
 
@@ -18,11 +19,14 @@ export default defineComponent({
             open: false,
             message: '',
             error: '',
-            sending: false
+            sending: false,
+            historyTrap: null as OverlayHistoryTrap | null
         };
     },
     beforeUnmount() {
         if (this.open) {
+            this.historyTrap?.release();
+            this.historyTrap = null;
             unlockDialogScroll();
             restoreDialogFocus();
         }
@@ -37,12 +41,20 @@ export default defineComponent({
             lockDialogScroll();
             this.open = true;
             this.error = '';
+            this.historyTrap = trapOverlayHistory(() => {
+                if (this.sending) {
+                    return false;
+                }
+
+                this.closeDialog();
+                return true;
+            });
 
             void this.$nextTick(() => {
                 const dialog = this.$refs.dialog as HTMLElement | undefined;
 
+                // Sem focar o textarea: abrir o modal não deve abrir o teclado virtual.
                 focusDialog(dialog ?? null);
-                document.getElementById('report-message')?.focus();
             });
         },
         closeDialog(): void {
@@ -52,6 +64,8 @@ export default defineComponent({
 
             this.open = false;
             this.error = '';
+            this.historyTrap?.release();
+            this.historyTrap = null;
             unlockDialogScroll();
             restoreDialogFocus();
         },
@@ -197,6 +211,13 @@ export default defineComponent({
                 </p>
 
                 <p class="site-report__aviso">O texto será enviado para a equipe do Kami no Discord.</p>
+                <p>
+                    <KamiTutorialLink
+                        to="/tutoriais/reportar-problema-e-suporte"
+                        label="VEJA COMO REPORTAR PROBLEMAS"
+                        new-tab
+                    />
+                </p>
 
                 <div class="site-report__acoes">
                     <KamiButton

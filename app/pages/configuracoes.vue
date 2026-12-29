@@ -118,10 +118,6 @@ export default defineNuxtComponent({
                 return 'Essa conta do bot também é uma conta do site. Peça ajuda no servidor de suporte para fazer o merge manualmente.';
             }
 
-            if (preview.duplicateSheetNames.length > 0) {
-                return 'Renomeie uma das fichas abaixo no site ou no bot e gere um novo código antes de vincular as contas.';
-            }
-
             return '';
         },
         discordLimitWarning(): string {
@@ -495,6 +491,12 @@ export default defineNuxtComponent({
                 Ajuste o nome de usuário e a senha da sua conta do site. O e-mail fica somente leitura; o vínculo com o
                 Discord pode ser gerenciado abaixo.
             </p>
+            <p class="site-painel__nota">
+                <KamiTutorialLink
+                    to="/tutoriais/configuracoes-e-privacidade"
+                    label="VEJA O TUTORIAL DE CONFIGURAÇÕES E PRIVACIDADE"
+                />
+            </p>
         </header>
 
         <KamiEmptyState
@@ -707,6 +709,12 @@ export default defineNuxtComponent({
                 code="D5"
             >
                 <div class="site-config__discord">
+                    <p>
+                        <KamiTutorialLink
+                            to="/tutoriais/vincular-discord"
+                            label="COMO VINCULAR SUA CONTA AO DISCORD"
+                        />
+                    </p>
                     <p
                         v-if="discordError"
                         class="site-config__discord-erro"
@@ -794,7 +802,10 @@ export default defineNuxtComponent({
                         </p>
 
                         <template v-if="discordPreview.duplicateSheetNames.length">
-                            <p class="site-config__discord-aviso">{{ discordBlockedMessage }}</p>
+                            <p class="site-config__discord-aviso">
+                                Renomeie uma das fichas abaixo no site ou no bot e gere um novo código antes de vincular
+                                as contas.
+                            </p>
                             <ul class="site-config__discord-lista">
                                 <li
                                     v-for="name in discordPreview.duplicateSheetNames"
@@ -804,8 +815,21 @@ export default defineNuxtComponent({
                                 </li>
                             </ul>
                         </template>
+                        <template v-if="discordPreview.duplicateMacroNames.length">
+                            <p class="site-config__discord-aviso">
+                                Renomeie um dos macros abaixo no site e gere um novo código antes de vincular as contas.
+                            </p>
+                            <ul class="site-config__discord-lista">
+                                <li
+                                    v-for="name in discordPreview.duplicateMacroNames"
+                                    :key="name"
+                                >
+                                    {{ name }}
+                                </li>
+                            </ul>
+                        </template>
                         <p
-                            v-else-if="discordPreview.blockedReason === 'full_account'"
+                            v-if="discordPreview.blockedReason === 'full_account'"
                             class="site-config__discord-aviso"
                         >
                             {{ discordBlockedMessage }}

@@ -6,13 +6,21 @@ export class DiscordLinkError extends Error {
     readonly code: DiscordLinkErrorCode;
     readonly statusCode: number;
     readonly duplicateSheetNames: string[];
+    readonly duplicateMacroNames: string[];
 
-    constructor(code: DiscordLinkErrorCode, statusCode: number, message: string, duplicateSheetNames: string[] = []) {
+    constructor(
+        code: DiscordLinkErrorCode,
+        statusCode: number,
+        message: string,
+        duplicateSheetNames: string[] = [],
+        duplicateMacroNames: string[] = []
+    ) {
         super(message);
         this.name = 'DiscordLinkError';
         this.code = code;
         this.statusCode = statusCode;
         this.duplicateSheetNames = duplicateSheetNames;
+        this.duplicateMacroNames = duplicateMacroNames;
     }
 }
 
@@ -31,7 +39,8 @@ export function resolveDiscordLinkError(error: unknown): DiscordLinkErrorDetails
         response: {
             message: error.message,
             code: error.code,
-            duplicateSheetNames: error.duplicateSheetNames.length ? error.duplicateSheetNames : undefined
+            duplicateSheetNames: error.duplicateSheetNames.length ? error.duplicateSheetNames : undefined,
+            duplicateMacroNames: error.duplicateMacroNames.length ? error.duplicateMacroNames : undefined
         }
     };
 }

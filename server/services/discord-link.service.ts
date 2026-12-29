@@ -195,6 +195,17 @@ async function listSheetNames(runQuery: QueryRunner, userId: number): Promise<st
     return rows.map(row => row.sheet_name);
 }
 
+async function listMacroNames(runQuery: QueryRunner, userId: number): Promise<string[]> {
+    const rows = await runQuery<SheetNameRow>(SQL`
+        SELECT macro_name AS sheet_name
+        FROM site_macros
+        WHERE user_id = ${userId}
+        ORDER BY id
+    `);
+
+    return rows.map(row => row.sheet_name);
+}
+
 async function countRows(runQueryOne: QueryOneRunner, statement: Query, field: string): Promise<number> {
     const row = await runQueryOne<CountRow>(statement);
 
@@ -221,6 +232,9 @@ async function buildPreview(
     const siteNames = await listSheetNames(runQuery, site.id);
     const botNames = bot ? await listSheetNames(runQuery, bot.id) : [];
     const duplicateSheetNames = findDuplicateSheetNames(siteNames, botNames);
+    const siteMacroNames = await listMacroNames(runQuery, site.id);
+    const botMacroNames = bot ? await listMacroNames(runQuery, bot.id) : [];
+    const duplicateMacroNames = findDuplicateSheetNames(siteMacroNames, botMacroNames);
     const isPremium = site.is_premium || Boolean(bot?.is_premium);
     const combinedSheets = siteNames.length + botNames.length;
     const sheetLimit = isPremium ? null : SHEET_LIMIT_FREE;
@@ -245,7 +259,8 @@ async function buildPreview(
         sheetLimit,
         exceedsSheetLimit: sheetLimit !== null && combinedSheets > sheetLimit,
         duplicateSheetNames,
-        canMerge: !fullAccount && duplicateSheetNames.length === 0,
+        duplicateMacroNames,
+        canMerge: !fullAccount && duplicateSheetNames.length === 0 && duplicateMacroNames.length === 0,
         blockedReason: fullAccount ? 'full_account' : null
     };
 }
@@ -557,6 +572,16 @@ export function createDiscordLinkService() {
                     );
                 }
 
+                if (preview.duplicateMacroNames.length > 0) {
+                    throw new DiscordLinkError(
+                        'discord_duplicate_macro_names',
+                        409,
+                        'Existem macros com nomes repetidos. Renomeie um deles no site antes de vincular as contas.',
+                        [],
+                        preview.duplicateMacroNames
+                    );
+                }
+
                 let botUserId: number | null = null;
 
                 if (bot) {
@@ -567,13 +592,13 @@ export function createDiscordLinkService() {
                     botUserId = bot.id;
                     const botMacroCount = await countRows(
                         runQueryOne,
-                        SQL`SELECT COUNT(*) AS total FROM macros WHERE user_id = ${bot.id}`,
+                        SQL`SELECT COUNT(*) AS total FROM site_macros WHERE user_id = ${bot.id}`,
                         'macros'
                     );
 
                     await runQuery(SQL`UPDATE sheets SET user_id = ${site.id} WHERE user_id = ${bot.id}`);
                     await runQuery(SQL`UPDATE irt_sheets SET user_id = ${site.id} WHERE user_id = ${bot.id}`);
-                    await runQuery(SQL`UPDATE macros SET user_id = ${site.id} WHERE user_id = ${bot.id}`);
+                    await runQuery(SQL`UPDATE site_macros SET user_id = ${site.id} WHERE user_id = ${bot.id}`);
                     await runQuery(SQL`UPDATE blocked_users SET user_id = ${site.id} WHERE user_id = ${bot.id}`);
                     await runQuery(SQL`UPDATE logs SET user_id = ${site.id} WHERE user_id = ${bot.id}`);
 
@@ -666,10 +691,31 @@ export function createDiscordLinkService() {
             });
         } catch (error) {
             if (isUniqueViolation(error)) {
+                const constraint =
+                    error && typeof error === 'object' && 'constraint' in error
+                        ? String((error as { constraint?: unknown }).constraint ?? '')
+                        : '';
+
+                if (constraint.includes('site_macros')) {
+                    throw new DiscordLinkError(
+                        'discord_duplicate_macro_names',
+                        409,
+                        'Existem macros com nomes repetidos. Renomeie um deles no site antes de vincular as contas.'
+                    );
+                }
+
+                if (constraint.includes('users_discord_id')) {
+                    throw new DiscordLinkError(
+                        'discord_already_linked',
+                        409,
+                        'Este Discord já está vinculado a outra conta do site.'
+                    );
+                }
+
                 throw new DiscordLinkError(
-                    'discord_already_linked',
-                    409,
-                    'Este Discord já está vinculado a outra conta do site.'
+                    'discord_link_unavailable',
+                    503,
+                    'Não foi possível vincular as contas agora. Tente novamente em instantes.'
                 );
             }
 

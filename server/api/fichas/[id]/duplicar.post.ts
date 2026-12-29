@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3';
 import type { SheetDetail, SheetErrorResponse } from '~~/shared/types/sheet';
 import { resolveSheetError } from '../../../services/sheet-errors';
-import { sheetService } from '../../../services/sheet.service';
+import { attachSheetMacros, sheetService } from '../../../services/sheet.service';
 import { getAuthUser } from '../../../utils/auth-context';
 import { logger } from '../../../logs';
 import { assertSameOrigin } from '../../../utils/request-origin';
@@ -32,7 +32,7 @@ export default defineEventHandler(async (event: H3Event): Promise<SheetDetail | 
     }
 
     try {
-        const sheet = await sheetService.duplicateSheet(user.id, sheetId, user.isPremium);
+        const sheet = await attachSheetMacros(await sheetService.duplicateSheet(user.id, sheetId, user.isPremium));
         setResponseStatus(event, 201);
         log.info('Ficha duplicada', {
             event: 'sheet.duplicated',

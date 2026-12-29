@@ -57,6 +57,12 @@ export default defineNuxtComponent({
                 As fichas vinculadas a mensagens do Discord. O vínculo é gerenciado pelo bot e as mensagens são
                 sincronizadas automaticamente.
             </p>
+            <p class="site-painel__nota">
+                <KamiTutorialLink
+                    to="/tutoriais/fichas-ao-vivo"
+                    label="VEJA COMO FUNCIONAM AS FICHAS AO VIVO"
+                />
+            </p>
         </header>
 
         <KamiEmptyState

@@ -45,6 +45,7 @@ export interface AccountExportMacro {
     name: string;
     content: unknown;
     isPublic: boolean;
+    passwordProtected: boolean;
     lastUse: string | null;
     createdAt: string | null;
 }

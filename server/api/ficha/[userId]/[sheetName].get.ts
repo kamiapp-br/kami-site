@@ -1,8 +1,9 @@
 import type { H3Event } from 'h3';
 import type { SheetDetail } from '~~/shared/types/sheet';
 import { findPublicSheet, sheetRequiresPassword } from '../../../services/public-sheet.service';
-import { toDetail } from '../../../services/sheet.service';
+import { attachSheetMacros, toDetail } from '../../../services/sheet.service';
 import { logger } from '../../../logs';
+import { hasMacroAccess } from '../../../utils/macro-access';
 import { hasSheetAccess } from '../../../utils/sheet-access';
 
 interface PublicSheetErrorResponse {
@@ -66,7 +67,10 @@ export default defineEventHandler(async (event: H3Event): Promise<SheetDetail | 
             return { message: 'Esta ficha precisa de senha.', code: 'sheet_password_required' };
         }
 
-        return toDetail(row);
+        return attachSheetMacros(toDetail(row), {
+            publicView: true,
+            canAccessProtected: (macroId, passwordHash) => hasMacroAccess(event, macroId, passwordHash)
+        });
     } catch (error) {
         log.error('Falha ao carregar ficha pública', {
             event: 'sheet.public.read.failed',

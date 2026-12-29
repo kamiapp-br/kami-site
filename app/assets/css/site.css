@@ -190,6 +190,54 @@
     outline-offset: 4px;
 }
 
+.site-topbar__link--ativo {
+    color: var(--kami-accent);
+}
+
+.site-topbar__link--ativo::after {
+    transform: scaleX(1);
+}
+
+.site-topbar__utilitarios {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-4);
+    min-width: 0;
+}
+
+/* Topbar pública com navegação: duas faixas deliberadas (marca/ações + nav). */
+.site-topbar--com-nav .kami-topbar__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+        'brand actions'
+        'nav nav';
+    align-items: center;
+    column-gap: var(--kami-space-7);
+    row-gap: 0;
+    padding-block: 0;
+}
+
+.site-topbar--com-nav .kami-topbar__brand {
+    grid-area: brand;
+    min-width: 0;
+    padding-block: var(--kami-space-5);
+}
+
+.site-topbar--com-nav .kami-topbar__actions {
+    grid-area: actions;
+    justify-self: end;
+    min-width: 0;
+    padding-block: var(--kami-space-5);
+}
+
+.site-topbar--com-nav .site-topbar__nav {
+    grid-area: nav;
+    min-height: 36px;
+    border-top: var(--kami-border-soft);
+}
+
 .site-topbar .kami-topbar__actions {
     gap: var(--kami-space-4);
 }
@@ -200,6 +248,19 @@
 
 .site-topbar__label-curto {
     display: none;
+}
+
+/* Botões pequenos da topbar (visitante ou autenticado) mantêm a mesma altura. */
+.site-topbar .kami-btn--sm {
+    min-height: 36px;
+    padding-block: 8px;
+}
+
+/* REPORTAR PROBLEMA é <button> (abre modal); os irmãos são <a> e herdam
+   a:hover { text-decoration: underline } do design system. */
+.site-topbar__reportar:hover:not(:disabled):not([aria-disabled='true']),
+.site-topbar__reportar:focus-visible {
+    text-decoration: underline;
 }
 
 .site-marca {
@@ -493,7 +554,7 @@
 
 .site-recursos {
     display: grid;
-    grid-template-columns: 1.18fr 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--kami-space-4);
 }
 
@@ -576,7 +637,7 @@
     color: var(--kami-accent);
 }
 
-.site-recurso:nth-child(3) .site-recurso__detalhes li:first-child {
+.site-recurso:nth-child(4) .site-recurso__detalhes li:first-child {
     border-color: rgba(0, 255, 0, 0.35);
     color: var(--kami-live);
 }
@@ -606,7 +667,7 @@
 
 .site-roadmap__itens {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
     gap: var(--kami-space-4);
 }
 
@@ -678,6 +739,238 @@
 .site-roadmap__detalhes li {
     padding: 3px 7px;
     border: var(--kami-border-soft);
+    font-family: var(--kami-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--kami-text-dim);
+}
+
+/* --- Macros na landing ---------------------------------------------------- */
+
+.site-macros__intro {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.site-macros__acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.site-macros__grade {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: var(--site-hero-gap);
+    align-items: start;
+}
+
+.site-macros__lista {
+    margin: 0;
+    padding: 0;
+    border-top: var(--kami-border);
+    list-style: none;
+}
+
+.site-macros__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 16px;
+    padding: 18px 0;
+    border-bottom: var(--kami-border);
+}
+
+.site-macros__codigo {
+    padding-top: 3px;
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-xs);
+    color: var(--kami-accent);
+}
+
+.site-macros__item-texto {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.site-macros__item h3 {
+    font-family: var(--kami-font-display);
+    font-size: clamp(18px, 2vw, 22px);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--kami-text);
+}
+
+.site-macros__item p {
+    max-width: 52ch;
+    font-family: var(--site-font-prosa);
+    font-size: var(--site-text-prosa);
+    line-height: 1.6;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-demo {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    padding: clamp(20px, 2.6vw, 28px);
+    border: var(--kami-border);
+    background: linear-gradient(160deg, rgba(0, 130, 255, 0.08), rgba(5, 7, 10, 0.92) 42%);
+}
+
+.site-macro-demo::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, var(--kami-accent), transparent 70%);
+}
+
+.site-macro-demo__topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.site-macro-demo__selo {
+    font-family: var(--kami-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--kami-text-dim);
+}
+
+.site-macro-demo__estado {
+    padding: 3px 7px;
+    border: 1px solid rgba(0, 255, 0, 0.35);
+    font-family: var(--kami-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--kami-live);
+}
+
+.site-macro-demo__cabecalho {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.site-macro-demo__rotulo {
+    margin: 0;
+    font-family: var(--kami-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--kami-accent);
+}
+
+.site-macro-demo__titulo {
+    font-family: var(--kami-font-display);
+    font-size: clamp(26px, 3vw, 36px);
+    font-weight: 600;
+    line-height: 1.02;
+    letter-spacing: 0.02em;
+    color: var(--kami-text);
+}
+
+.site-macro-demo__resumo {
+    margin: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 14px;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-demo__botoes {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.site-macro-demo__botao {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 12px 14px;
+    border: var(--kami-border);
+    background: rgba(5, 7, 10, 0.55);
+}
+
+.site-macro-demo__botao-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.site-macro-demo__botao-tag {
+    font-family: var(--kami-font-mono);
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--kami-text-dim);
+}
+
+.site-macro-demo__botao-nome {
+    font-family: var(--kami-font-display);
+    font-size: 16px;
+    letter-spacing: 0.04em;
+    color: var(--kami-text);
+}
+
+.site-macro-demo__botao-detalhe {
+    font-family: var(--kami-font-mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-align: right;
+    color: var(--kami-accent);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-demo__resultado {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border: 1px solid var(--kami-accent-dim);
+    background: var(--kami-accent-soft);
+}
+
+.site-macro-demo__resultado-rotulo {
+    font-family: var(--kami-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--kami-text-dim);
+}
+
+.site-macro-demo__resultado-valor {
+    font-family: var(--kami-font-display);
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--kami-accent);
+}
+
+.site-macro-demo__resultado-detalhe {
+    font-family: var(--site-font-prosa);
+    font-size: 14px;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-demo__rodape {
+    margin: 0;
+    padding-top: 12px;
+    border-top: var(--kami-border-soft);
     font-family: var(--kami-font-mono);
     font-size: 10px;
     letter-spacing: 0.1em;
@@ -1152,6 +1445,15 @@
     padding-block: clamp(32px, 6vw, 64px);
 }
 
+.site-ficha-publica .kami-btn {
+    min-height: 40px;
+}
+
+.site-ficha-publica .kami-btn--sm {
+    min-height: 36px;
+    padding-block: 8px;
+}
+
 .site-ficha-publica__topo {
     display: flex;
     align-items: flex-end;
@@ -1168,6 +1470,10 @@
     justify-content: flex-end;
     gap: var(--kami-space-2);
     flex-wrap: wrap;
+}
+
+.site-ficha-publica__selos .kami-realtime-chip {
+    min-height: 36px;
 }
 
 .site-ficha-publica__titulo {
@@ -1938,6 +2244,7 @@
 .site-painel-lista__selos {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--kami-space-2);
     justify-content: flex-end;
     flex: none;
@@ -1989,13 +2296,14 @@
     align-items: center;
     gap: var(--kami-space-2);
     flex: none;
-    min-height: 32px;
-    padding: var(--kami-space-2) var(--kami-space-4);
-    border: 1px solid color-mix(in srgb, var(--kami-accent) 55%, var(--kami-line));
+    min-height: 36px;
+    padding: 0 var(--kami-space-6);
+    border: 1px solid var(--kami-accent);
     background: var(--kami-accent-soft);
-    font-family: var(--kami-font-mono);
-    font-size: var(--kami-text-2xs);
-    letter-spacing: 0.1em;
+    font-family: var(--kami-font-display);
+    font-size: var(--kami-text-xs);
+    font-weight: 500;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--kami-accent);
 }
@@ -2019,6 +2327,7 @@
 
 .site-fichas__busca .kami-input {
     width: 100%;
+    min-height: 36px;
 }
 
 .site-fichas__filtros-botoes {
@@ -2247,10 +2556,13 @@
 .site-fichas__criar-input {
     grid-area: input;
     min-width: 0;
+    min-height: 44px;
 }
 
 .site-fichas__criar-btn {
     grid-area: button;
+    align-self: stretch;
+    min-height: 44px;
 }
 
 .site-fichas__criar-dica {
@@ -2878,6 +3190,10 @@
     align-items: start;
 }
 
+.site-editor__layout input.kami-input {
+    min-height: 36px;
+}
+
 .site-editor__sidebar {
     display: flex;
     flex-direction: column;
@@ -2903,6 +3219,7 @@
 }
 
 .site-editor__modo-btn {
+    min-height: 36px;
     padding: 7px 10px;
     border: 1px solid transparent;
     background: transparent;
@@ -3224,7 +3541,7 @@
 }
 
 .site-editor__barra-campo .kami-input {
-    height: 34px;
+    height: 36px;
     padding: 5px 6px;
     font-size: 11px;
 }
@@ -3380,7 +3697,7 @@
 }
 
 .site-editor__acoes--linha .kami-btn {
-    min-width: 32px;
+    min-width: 36px;
     padding: 4px 7px;
     font-size: 15px;
     letter-spacing: 0;
@@ -3388,7 +3705,7 @@
 }
 
 .site-editor__icone {
-    min-width: 32px;
+    min-width: 36px;
     padding: 4px 7px;
     font-size: 15px;
     letter-spacing: 0;
@@ -4541,7 +4858,6 @@
     align-items: center;
     justify-content: center;
     min-width: 56px;
-    height: 22px;
     padding: 0 var(--kami-space-2);
     border: 1px solid var(--kami-line);
     font-family: var(--kami-font-mono);
@@ -4553,11 +4869,44 @@
 }
 
 .site-sheetview__secao-largura {
+    height: 22px;
+}
+
+.site-sheetview__toggle-edicao {
+    min-height: 36px;
+    padding: 4px var(--kami-space-4);
+}
+
+.site-sheetview__secao-largura {
     color: var(--kami-accent);
 }
 
 .site-sheetview__secao--descricao {
     border-left: 2px solid var(--kami-accent);
+}
+
+.site-sheetview__secao--macro {
+    border-left: 2px solid var(--kami-accent);
+}
+
+.site-sheetview__macro {
+    min-width: 0;
+}
+
+.site-editor__macro-painel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    min-width: 0;
+}
+
+.site-editor__macro-acoes {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.site-editor__macro-acoes a.kami-btn {
+    text-decoration: none;
 }
 
 .site-sheetview__secao--cabecalho {
@@ -5315,6 +5664,10 @@ button.site-sheetview__status-chip:hover {
 }
 
 .site-sheetview__lista-add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     width: 100%;
     margin-top: 6px;
     padding: 6px;
@@ -5544,14 +5897,6 @@ button.site-sheetview__status-chip:hover {
         border-left: 0;
     }
 
-    .site-recursos {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .site-recurso:first-child {
-        grid-column: span 2;
-    }
-
     .site-secao--split,
     .site-faq-grade,
     .site-cta {
@@ -5561,16 +5906,12 @@ button.site-sheetview__status-chip:hover {
 }
 
 @media (max-width: 900px) {
-    .site-topbar__nav {
-        display: none;
-    }
-
     .site-recursos {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .site-recurso:first-child {
-        grid-column: auto;
+    .site-macros__grade {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .site-passos {
@@ -5621,6 +5962,16 @@ button.site-sheetview__status-chip:hover {
 }
 
 @media (max-width: 720px) {
+    .site-topbar__cta-longo,
+    .site-topbar__label-longo {
+        display: none;
+    }
+
+    .site-topbar__cta-curto,
+    .site-topbar__label-curto {
+        display: inline;
+    }
+
     .site-editor__indice {
         flex-wrap: nowrap;
         overflow-x: auto;
@@ -5630,6 +5981,11 @@ button.site-sheetview__status-chip:hover {
 
     .site-topbar .kami-topbar__inner {
         gap: var(--kami-space-4);
+    }
+
+    .site-topbar--com-nav .kami-topbar__inner {
+        column-gap: var(--kami-space-5);
+        row-gap: 0;
     }
 
     .site-faixa__numeros {
@@ -5666,12 +6022,14 @@ button.site-sheetview__status-chip:hover {
     }
 
     .site-hero__acoes,
-    .site-cta__acoes {
+    .site-cta__acoes,
+    .site-macros__acoes {
         width: 100%;
     }
 
     .site-hero__acoes .kami-btn,
-    .site-cta__acoes .kami-btn {
+    .site-cta__acoes .kami-btn,
+    .site-macros__acoes .kami-btn {
         flex: 1 1 100%;
     }
 
@@ -5703,18 +6061,6 @@ button.site-sheetview__status-chip:hover {
         width: 100%;
     }
 
-    .site-topbar__cta-longo {
-        display: none;
-    }
-
-    .site-topbar__label-longo {
-        display: none;
-    }
-
-    .site-topbar__label-curto {
-        display: inline;
-    }
-
     .site-painel-stats {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -5732,18 +6078,160 @@ button.site-sheetview__status-chip:hover {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .site-topbar__cta-curto {
-        display: inline;
-    }
-
     .site-topbar .kami-topbar__actions {
         gap: var(--kami-space-3);
+    }
+
+    .site-topbar__utilitarios {
+        gap: var(--kami-space-3);
+    }
+
+    .site-topbar--com-nav .kami-topbar__inner {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            'brand adicionar cta'
+            'nav nav nav';
+        column-gap: var(--kami-space-3);
+        row-gap: 0;
+        padding-block: 0;
+    }
+
+    .site-topbar--com-nav .kami-topbar__brand {
+        padding-block: var(--kami-space-5);
+    }
+
+    .site-topbar--com-nav .kami-topbar__actions,
+    .site-topbar--com-nav .site-topbar__utilitarios {
+        display: contents;
+    }
+
+    .site-topbar--com-nav .site-topbar__adicionar {
+        grid-area: adicionar;
+        align-self: center;
+        justify-self: end;
+        min-height: 44px;
+    }
+
+    .site-topbar--com-nav .site-topbar__cta {
+        grid-area: cta;
+        align-self: center;
+        justify-self: end;
+        min-height: 44px;
+    }
+
+    .site-topbar--com-nav .site-topbar__suporte,
+    .site-topbar--com-nav .site-topbar__reportar {
+        display: none;
+    }
+
+    .site-topbar--com-nav .site-topbar__nav {
+        grid-area: nav;
+        display: flex;
+        align-items: center;
+        gap: 0;
+        min-height: 44px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-x: contain;
+        border-top: var(--kami-border-soft);
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .site-topbar--com-nav .site-topbar__nav::-webkit-scrollbar {
+        display: none;
+    }
+
+    .site-topbar--com-nav .site-topbar__link {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 var(--kami-space-6);
+    }
+
+    .site-topbar--com-nav .site-topbar__link:first-child {
+        padding-left: 0;
+    }
+
+    .site-topbar--com-nav .site-topbar__link:focus-visible {
+        outline-offset: -2px;
+    }
+
+    .site-topbar--com-nav .site-topbar__link[href='/tutoriais'] {
+        position: sticky;
+        right: 0;
+        z-index: 1;
+        margin-left: var(--kami-space-2);
+        padding: 0 0 0 var(--kami-space-6);
+        background: var(--kami-surface);
+        box-shadow: -22px 0 18px 4px var(--kami-surface);
+    }
+
+    /* Autenticado: pública e painel compartilham marca + ADICIONAR + PAINEL + SAIR. */
+    .site-topbar--auth .kami-topbar__inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto auto;
+        grid-template-areas: 'brand adicionar painel sair';
+        column-gap: var(--kami-space-2);
+        row-gap: 0;
+        padding-block: 0;
+    }
+
+    .site-topbar--com-nav.site-topbar--auth .kami-topbar__inner {
+        grid-template-areas:
+            'brand adicionar painel sair'
+            'nav nav nav nav';
+    }
+
+    .site-topbar--auth .kami-topbar__brand {
+        grid-area: brand;
+        padding-block: var(--kami-space-5);
+    }
+
+    .site-topbar--auth .kami-topbar__actions,
+    .site-topbar--auth .site-topbar__utilitarios {
+        display: contents;
+    }
+
+    .site-topbar--auth .site-topbar__adicionar,
+    .site-topbar--auth .site-topbar__painel,
+    .site-topbar--auth .site-topbar__sair {
+        align-self: center;
+        justify-self: end;
+        min-height: 44px;
+        padding-inline: var(--kami-space-4);
+    }
+
+    .site-topbar--auth .site-topbar__adicionar {
+        grid-area: adicionar;
+    }
+
+    .site-topbar--auth .site-topbar__painel {
+        grid-area: painel;
+    }
+
+    .site-topbar--auth .site-topbar__sair {
+        grid-area: sair;
+    }
+
+    .site-topbar--auth .site-topbar__suporte,
+    .site-topbar--auth .site-topbar__reportar {
+        display: none;
     }
 }
 
 @media (max-width: 480px) {
     .site-hero__grade {
         gap: 32px;
+    }
+
+    .site-macro-demo__botao {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .site-macro-demo__botao-detalhe {
+        text-align: left;
     }
 
     .site-eyebrow {
@@ -5779,4 +6267,4749 @@ button.site-sheetview__status-chip:hover {
 
 .site-config__privacidade .site-prosa {
     margin: 0;
+}
+
+/* --- Macros: lista, editor do dono, página pública e modais ------------------ */
+
+.site-macro-pagina {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-5);
+    min-width: 0;
+    max-width: var(--site-max);
+    margin-inline: auto;
+    width: 100%;
+    padding-block: clamp(32px, 6vw, 64px);
+    padding-inline: var(--site-gutter);
+}
+
+/* Dono logado: a página roda dentro do layout do painel (container e respiro
+   vêm do main.site-painel-conteudo), como as demais páginas privadas. */
+.site-macro-pagina--painel {
+    max-width: none;
+    margin-inline: 0;
+    padding-block: 0;
+    padding-inline: 0;
+}
+
+.site-macro-pagina__titulo {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: clamp(28px, 5vw, 44px);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-pagina__titulo:has(> .site-macro-icone) {
+    display: flex;
+    align-items: center;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-pagina__titulo .site-macro-icone {
+    align-self: center;
+    width: 44px;
+    height: 44px;
+    aspect-ratio: 1 / 1;
+    flex: none;
+}
+
+.site-macro-meta,
+.site-macro-secao__topo .kami-chip {
+    color: var(--kami-text-muted);
+}
+
+.site-macro-meta {
+    margin: var(--kami-space-2) 0 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.site-macro-acesso {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--kami-space-4);
+    max-width: 520px;
+    margin-inline: auto;
+    width: 100%;
+}
+
+.site-macro-acesso__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    width: 100%;
+}
+
+.site-macro-acesso__form .kami-btn {
+    min-height: 40px;
+}
+
+.site-macro-editor-dono__topo,
+.site-macro-publica__topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--kami-space-4);
+}
+
+.site-macro-editor-dono__identidade {
+    min-width: 0;
+    flex: 1 1 280px;
+}
+
+.site-macro-editor-dono__selos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-2);
+}
+
+.site-macro-editor-dono__renomear {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kami-space-2);
+    align-items: center;
+}
+
+.site-macro-editor-dono__renomear .kami-input {
+    flex: 1 1 220px;
+    min-width: 0;
+    min-height: 36px;
+}
+
+.site-macro-compartilhamento {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    align-items: flex-start;
+}
+
+.site-macro-compartilhamento__toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--kami-space-3);
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--kami-text);
+    font-weight: 600;
+}
+
+.site-macro-compartilhamento__toggle input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--kami-accent);
+}
+
+.site-macro-editor-dono__lista,
+.site-macro-botoes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-editor-dono__linha,
+.site-macro-botao {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kami-space-3);
+    padding: var(--kami-space-4);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+    min-width: 0;
+}
+
+.site-macro-editor-dono__info,
+.site-macro-botao__info {
+    min-width: 0;
+    flex: 1 1 240px;
+}
+
+.site-macro-botao__titulo-linha {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-2);
+}
+
+.site-macro-botao__nome {
+    margin: 0;
+    font-size: 16px;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-botao__preview {
+    margin: var(--kami-space-1) 0 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 13px;
+    color: var(--kami-text-muted);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-botao__motivo {
+    display: flex;
+    align-items: center;
+    gap: var(--kami-space-1);
+    margin: var(--kami-space-2) 0 0;
+    color: var(--kami-warn-300);
+    font-size: 13px;
+}
+
+.site-macro-modo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 2px var(--kami-space-2);
+    border: var(--kami-border);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+    background: var(--kami-surface);
+}
+
+.site-macro-modo--formula {
+    border-color: var(--kami-accent-700);
+    color: var(--kami-accent-200);
+}
+
+.site-macro-modo--blocos {
+    border-color: var(--kami-warn-800);
+    color: var(--kami-warn-200);
+}
+
+.site-macro-editor-dono__acoes,
+.site-macro-botao__acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-2);
+}
+
+.site-macro-editor-dono__acoes .kami-btn,
+.site-macro-botao__acoes .kami-btn {
+    min-height: 44px;
+}
+
+.site-macro-editor-dono__confirmar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-2);
+    margin-top: var(--kami-space-3);
+    color: var(--kami-danger-200);
+}
+
+.site-macro-editor-dono__confirmar p {
+    margin: 0;
+    flex-basis: 100%;
+}
+
+.site-macro-editor-dono__adicionar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-3);
+    margin-top: var(--kami-space-4);
+}
+
+.site-macro-icone {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border: var(--kami-border);
+    background: transparent;
+    color: var(--kami-text);
+    cursor: pointer;
+}
+
+.site-macro-icone:hover:not(:disabled),
+.site-macro-icone:focus-visible {
+    color: var(--kami-text);
+    border-color: var(--kami-line-strong);
+}
+
+.site-macro-icone:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.site-macro-icone--perigo:hover:not(:disabled),
+.site-macro-icone--perigo:focus-visible {
+    color: var(--kami-danger-200);
+    border-color: var(--kami-danger-700);
+}
+
+.site-macro-secao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    min-width: 0;
+}
+
+.site-macro-secao__topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-secao__nome {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: 24px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-clonar-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--kami-space-3);
+    padding: var(--kami-space-5);
+    border: var(--kami-border-accent);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-clonar-box .kami-btn {
+    min-height: 40px;
+}
+
+.site-macro-clonar-box__titulo {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: 20px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+}
+
+.site-macro-aviso {
+    border: var(--kami-border);
+    padding: var(--kami-space-3) var(--kami-space-4);
+    color: var(--kami-text);
+    background: var(--kami-surface-2);
+    font-size: 14px;
+}
+
+.site-macro-aviso p {
+    margin: 0;
+}
+
+.site-macro-aviso__titulo {
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: var(--kami-space-1) !important;
+}
+
+.site-macro-aviso--amarelo {
+    border-color: var(--kami-warn-700);
+    background: var(--kami-warn-950);
+    color: var(--kami-warn-100);
+}
+
+.site-macro-aviso--vermelho {
+    border-color: var(--kami-danger-700);
+    background: var(--kami-danger-950);
+    color: var(--kami-danger-100);
+}
+
+.site-macro-aviso--azul {
+    border-color: var(--kami-accent-700);
+    background: var(--kami-accent-950);
+    color: var(--kami-accent-100);
+}
+
+.site-macro-excluir__referencias {
+    margin: var(--kami-space-2) 0 0;
+    padding-left: var(--kami-space-5);
+}
+
+/* Modais de macro (fundo + caixa compartilhados) */
+.site-macro-fundo {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--kami-z-sticky) + 20);
+    background: rgba(0, 0, 0, 0.66);
+}
+
+.site-macro-modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: calc(var(--kami-z-sticky) + 21);
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    width: min(560px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: var(--kami-space-5);
+    border: var(--kami-border-accent);
+    background: var(--kami-surface);
+    color: var(--kami-text);
+}
+
+.site-macro-modal:focus-visible,
+.site-macro-modal__fechar:focus-visible,
+.site-macro-icone:focus-visible,
+.site-macro-paleta__item:focus-visible,
+.site-macro-paleta__alternar:focus-visible,
+.site-macro-bloco__alca:focus-visible,
+.site-macro-chip:focus-visible,
+.site-macro-abas__aba:focus-visible {
+    outline: none;
+    box-shadow: var(--kami-shadow-focus);
+}
+
+.site-macro-modal--editor .site-macro-chip:focus-visible,
+.site-macro-modal--editor .site-macro-bloco__alca:focus-visible,
+.site-macro-modal--editor .site-macro-icone:focus-visible,
+.site-macro-modal--editor .site-macro-abas__aba:focus-visible,
+.site-macro-modal--editor .site-macro-valor__avancado:focus-visible,
+.site-macro-modal--editor .site-macro-receita__toggle:focus-visible,
+.site-macro-modal--editor .site-macro-receita__escolher:focus-visible,
+.site-macro-modal--editor .site-macro-paleta__item:focus-visible,
+.site-macro-modal--editor .site-macro-paleta__alternar:focus-visible,
+.site-macro-modal--editor .site-macro-modal__fechar:focus-visible {
+    outline: 2px solid var(--kami-accent-300);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--kami-accent-300) 35%, transparent);
+}
+
+.site-macro-modal--editor {
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    transform: none;
+    gap: var(--kami-space-4);
+    padding: 20px var(--kami-space-12) 16px;
+    border: 0;
+    border-top: 2px solid var(--kami-accent);
+    overflow: hidden;
+}
+
+.site-macro-modal--editor > * {
+    flex: none;
+}
+
+.site-macro-modal--editor .kami-btn,
+.site-macro-modal--editor .kami-input {
+    min-height: 40px;
+}
+
+.site-macro-modal__rodape {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kami-space-3);
+    border-top: var(--kami-border-soft);
+    padding-top: var(--kami-space-3);
+}
+
+.site-macro-modal__limites {
+    margin: 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-modal__rodape .site-macro-modal__acoes {
+    margin-top: 0;
+}
+
+.site-macro-modal--execucao {
+    width: min(768px, 94vw);
+}
+
+.site-macro-modal--execucao .site-macro-modal__acoes {
+    min-height: 44px;
+}
+
+.site-macro-modal--execucao .site-macro-modal__acoes .kami-btn {
+    height: 44px;
+}
+
+.site-macro-modal--codigo,
+.site-macro-modal--clone {
+    width: min(640px, 94vw);
+}
+
+.site-macro-modal__topo {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-modal__topo > div {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.site-macro-modal__topo .site-eyebrow {
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.site-macro-modal__titulo {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: clamp(20px, 3vw, 26px);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-modal__sub {
+    margin: var(--kami-space-1) 0 0;
+    color: var(--kami-text-muted);
+    font-size: 14px;
+}
+
+.site-macro-modal__fechar {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border: var(--kami-border);
+    background: transparent;
+    color: var(--kami-text-muted);
+    cursor: pointer;
+}
+
+.site-macro-modal__fechar:hover:not(:disabled),
+.site-macro-modal__fechar:focus-visible {
+    color: var(--kami-text);
+    border-color: var(--kami-line-strong);
+}
+
+.site-macro-modal__fechar:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.site-macro-modal__acoes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--kami-space-2);
+    margin-top: var(--kami-space-2);
+}
+
+.site-macro-modal__acoes .kami-btn {
+    min-height: 44px;
+}
+
+.site-macro-codigo,
+.site-macro-codigo-editavel {
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 13px;
+}
+
+.site-macro-codigo {
+    margin: 0;
+    padding: var(--kami-space-4);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+    color: var(--kami-text);
+    max-height: 50vh;
+    overflow: auto;
+    white-space: pre;
+}
+
+.site-macro-codigo-editavel {
+    width: 100%;
+    min-height: 260px;
+    resize: vertical;
+}
+
+.site-macro-mono {
+    font-family: var(--kami-font-mono, monospace);
+}
+
+.site-macro-abas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kami-space-2);
+    border-bottom: var(--kami-border);
+    padding-bottom: var(--kami-space-3);
+}
+
+.site-macro-abas__aba {
+    min-height: 44px;
+    padding: var(--kami-space-2) var(--kami-space-4);
+    border: var(--kami-border);
+    background: transparent;
+    color: var(--kami-text-muted);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.site-macro-abas__aba--ativa {
+    border-color: var(--kami-accent);
+    background: var(--kami-accent-soft);
+    color: var(--kami-accent);
+}
+
+.site-macro-abas__aba:hover:not(.site-macro-abas__aba--ativa) {
+    border-color: var(--kami-line-strong);
+    color: var(--kami-text);
+}
+
+.site-macro-abas__aba--ativa:hover {
+    border-color: var(--kami-accent-300);
+    color: var(--kami-accent-300);
+}
+
+.site-macro-editor__painel {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.site-macro-clone__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+}
+
+.site-macro-clone__confirmar {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--kami-space-3);
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--kami-text);
+}
+
+.site-macro-clone__confirmar input {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    margin-top: 2px;
+    accent-color: var(--kami-accent);
+}
+
+/* Execução */
+.site-macro-execucao__status {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    border: var(--kami-border);
+    padding: var(--kami-space-4);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-execucao__status .kami-loading {
+    animation: macroExecucaoCarregando 0.25s ease 0.35s both;
+}
+
+@keyframes macroExecucaoCarregando {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .site-macro-execucao__status .kami-loading,
+    .site-macro-execucao__resultado,
+    .site-macro-execucao__mensagens,
+    .site-macro-execucao__bloco,
+    .site-macro-execucao__status-titulo,
+    .site-macro-execucao__status-texto,
+    .site-macro-execucao__resultado-valor {
+        animation: none;
+    }
+}
+
+.site-macro-execucao__resultado,
+.site-macro-execucao__mensagens,
+.site-macro-execucao__bloco,
+.site-macro-execucao__status-titulo,
+.site-macro-execucao__status-texto,
+.site-macro-execucao__resultado-valor {
+    animation: macroExecucaoEntrar 0.56s ease both;
+}
+
+@keyframes macroExecucaoEntrar {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.site-macro-execucao__status--ok {
+    border-color: var(--kami-accent-700);
+}
+
+.site-macro-execucao__status--erro {
+    border-color: var(--kami-danger-700);
+    background: var(--kami-danger-950);
+}
+
+.site-macro-execucao__status-titulo {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+}
+
+.site-macro-execucao__status-texto {
+    margin: var(--kami-space-1) 0 0;
+    color: var(--kami-text-muted);
+    font-size: 14px;
+}
+
+.site-macro-execucao__resultado {
+    border: var(--kami-border-accent);
+    background: var(--kami-accent-soft);
+    padding: var(--kami-space-4);
+    text-align: center;
+}
+
+.site-macro-execucao__resultado-rotulo {
+    margin: 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--kami-accent-300);
+}
+
+.site-macro-execucao__resultado-valor {
+    margin: var(--kami-space-2) 0 0;
+    font-family: var(--kami-font-display);
+    font-size: clamp(32px, 6vw, 44px);
+    line-height: 1.1;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-execucao__quebra {
+    margin: var(--kami-space-2) 0 0;
+    font-family: var(--kami-font-mono, monospace);
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-execucao__termos {
+    list-style: none;
+    margin: var(--kami-space-3) auto 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-1);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-execucao__bloco h3 {
+    margin: 0 0 var(--kami-space-2);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-execucao__alteracoes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-1);
+    font-size: 14px;
+}
+
+.site-macro-execucao__alteracoes li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+}
+
+.site-macro-execucao__destino,
+.site-macro-execucao__mudanca {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.site-macro-execucao__destino .kami-icon,
+.site-macro-execucao__mudanca .kami-icon {
+    color: var(--kami-text-muted);
+}
+
+.site-macro-execucao__trace {
+    list-style: none;
+    margin: 0;
+    padding: var(--kami-space-3);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+    max-height: 260px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-1);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-execucao__trace li {
+    display: flex;
+    gap: var(--kami-space-2);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-execucao__trace-numero {
+    color: var(--kami-accent-300);
+    flex: none;
+}
+
+.site-macro-execucao__trace--erro {
+    color: var(--kami-danger-200);
+}
+
+.site-macro-execucao__trace--result {
+    color: var(--kami-text);
+    font-weight: 700;
+}
+
+.site-macro-execucao__trace--say {
+    background: var(--kami-accent-soft);
+    color: var(--kami-text);
+}
+
+.site-macro-execucao__trace-selo {
+    display: inline-block;
+    margin-right: var(--kami-space-2);
+    padding: 0 5px;
+    border: 1px solid var(--kami-accent-300);
+    color: var(--kami-accent-300);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    vertical-align: 1px;
+}
+
+.site-macro-execucao__mensagens-titulo {
+    color: var(--kami-accent-300);
+}
+
+.site-macro-execucao__mensagens-contador {
+    color: var(--kami-text-muted);
+}
+
+.site-macro-execucao__mensagem {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: var(--kami-space-2);
+    padding: 16px;
+    border: var(--kami-border-accent);
+    border-left: 4px solid var(--kami-accent-300);
+    background: var(--kami-accent-950);
+}
+
+.site-macro-execucao__mensagem-indice {
+    flex: none;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    line-height: 1;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-execucao__mensagem-selo {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding: 2px 6px;
+    border: 1px solid var(--kami-accent-300);
+    color: var(--kami-accent-300);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 10px;
+    line-height: 1;
+    letter-spacing: 0.1em;
+}
+
+.site-macro-execucao__mensagem-texto {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: 19px;
+    line-height: 1.35;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-botao__cancelar {
+    min-height: 44px;
+}
+
+.site-macro-botao__cancelar .kami-spinner,
+.site-macro-modal__acoes .kami-spinner {
+    width: 16px;
+    height: 16px;
+}
+
+.site-macro-botao__cancelar .kami-spinner {
+    border-color: var(--kami-danger-200);
+    background: linear-gradient(90deg, var(--kami-danger-200) 50%, transparent 50%);
+}
+
+/* Editor de blocos */
+.site-macro-blocos {
+    display: flex;
+    gap: var(--kami-space-4);
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.site-macro-blocos--aninhado {
+    display: block;
+}
+
+.site-macro-paleta {
+    flex: 0 0 220px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+    padding: var(--kami-space-3);
+    position: sticky;
+    top: var(--kami-space-3);
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+.site-macro-paleta__grupo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-1);
+}
+
+.site-macro-paleta__alternar {
+    display: none;
+}
+
+.site-macro-paleta__corpo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+}
+
+.site-macro-paleta__titulo {
+    margin: 0 0 var(--kami-space-1);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-paleta__grupo--dados .site-macro-paleta__titulo {
+    color: var(--kami-accent-300);
+}
+
+.site-macro-paleta__grupo--variaveis .site-macro-paleta__titulo {
+    color: var(--kami-live-300);
+}
+
+.site-macro-paleta__grupo--logica .site-macro-paleta__titulo {
+    color: var(--kami-warn-300);
+}
+
+.site-macro-paleta__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kami-space-2);
+    width: 100%;
+    min-height: 44px;
+    text-align: left;
+    padding: var(--kami-space-2) var(--kami-space-3);
+    border: var(--kami-border);
+    border-left-width: 6px;
+    background: var(--kami-surface-2);
+    color: var(--kami-text);
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.site-macro-paleta__item--dados {
+    border-left-color: var(--kami-accent-300);
+    background: var(--kami-accent-950);
+}
+
+.site-macro-paleta__item--atributos {
+    border-left-color: var(--kami-line-strong);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-paleta__item--variaveis {
+    border-left-color: var(--kami-live-300);
+    background: var(--kami-live-950);
+}
+
+.site-macro-paleta__item--logica {
+    border-left-color: var(--kami-warn-300);
+    background: var(--kami-warn-950);
+}
+
+.site-macro-paleta__selo {
+    flex: none;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: var(--kami-warn-300);
+    border: var(--kami-border);
+    padding: 2px var(--kami-space-1);
+}
+
+.site-macro-paleta__item:hover:not(:disabled) {
+    border-color: var(--kami-line-strong);
+}
+
+.site-macro-paleta__item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.site-macro-paleta__dica {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-pilha {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-pilha__meta {
+    margin: 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-pilha__cabecalho {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--kami-space-1) var(--kami-space-3);
+}
+
+.site-macro-pilha__titulo {
+    margin: 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-pilha__dica {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-bloco {
+    width: 100%;
+    border: var(--kami-border);
+    border-left-width: 6px;
+    background: var(--kami-surface-2);
+    padding: var(--kami-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-width: 0;
+}
+
+.site-macro-bloco--dados {
+    border-left-color: var(--kami-accent-300);
+    background: var(--kami-accent-950);
+}
+
+.site-macro-bloco--atributos {
+    border-left-color: var(--kami-line-strong);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-bloco--variaveis {
+    border-left-color: var(--kami-live-300);
+    background: var(--kami-live-950);
+}
+
+.site-macro-bloco--logica {
+    border-left-color: var(--kami-warn-300);
+    background: var(--kami-warn-950);
+}
+
+.site-macro-bloco--arrastando {
+    opacity: 0.55;
+}
+
+.site-macro-bloco--drop-before {
+    box-shadow: 0 -3px 0 var(--kami-accent-300);
+}
+
+.site-macro-bloco--drop-after {
+    box-shadow: 0 3px 0 var(--kami-accent-300);
+}
+
+.site-macro-bloco__chrome {
+    border-bottom: var(--kami-border-soft);
+    padding-bottom: var(--kami-space-2);
+}
+
+.site-macro-bloco__alca {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border: var(--kami-border);
+    background: transparent;
+    color: var(--kami-text);
+    cursor: grab;
+}
+
+.site-macro-bloco__frase {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--kami-text);
+}
+
+.site-macro-bloco__texto {
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-bloco__fluxo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--kami-text);
+}
+
+.site-macro-bloco__alvo {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.site-macro-bloco__frase > .kami-input {
+    width: 132px;
+    height: 40px;
+    min-height: 40px;
+    flex: 0 0 auto;
+}
+
+.site-macro-bloco__alvo .kami-input {
+    width: 136px;
+    height: 40px;
+    min-height: 40px;
+    flex: 0 0 auto;
+}
+
+.site-macro-bloco__nota-ficha,
+.site-macro-valor__nota-ficha {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--kami-warn-300);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-bloco__expansao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    border-top: var(--kami-border-soft);
+    padding-top: var(--kami-space-3);
+    min-width: 0;
+}
+
+.site-macro-bloco__ramo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    border-left: 2px solid var(--kami-warn-300);
+    padding-left: 16px;
+    min-width: 0;
+}
+
+.site-macro-bloco__ramo--senao {
+    border-left-color: var(--kami-line-strong);
+}
+
+.site-macro-bloco__ramo-rotulo {
+    margin: var(--kami-space-2) 0 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--kami-warn-300);
+}
+
+.site-macro-bloco__adicionar-senao {
+    align-self: flex-start;
+}
+
+.site-macro-bloco__topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kami-space-2);
+}
+
+.site-macro-bloco__titulo {
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+}
+
+.site-macro-bloco__acoes {
+    display: flex;
+    gap: var(--kami-space-1);
+}
+
+.site-macro-bloco__acoes .site-macro-icone {
+    width: 44px;
+    height: 44px;
+}
+
+.site-macro-bloco__campos {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-width: 0;
+}
+
+.site-macro-bloco__campos label,
+.site-macro-valor label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-1);
+    font-size: 13px;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-bloco__campos--alvo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--kami-space-2);
+}
+
+.site-macro-bloco__check {
+    flex-direction: row !important;
+    align-items: center;
+    min-height: 44px;
+    color: var(--kami-text) !important;
+}
+
+.site-macro-bloco__check input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--kami-accent);
+}
+
+.site-macro-bloco__linha-valor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-2);
+    min-width: 0;
+}
+
+.site-macro-bloco__linha-valor > * {
+    min-width: 0;
+}
+
+.site-macro-bloco__subtitulo {
+    margin: var(--kami-space-2) 0 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-bloco__aninhado {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    border-top: var(--kami-border-soft);
+    padding-top: var(--kami-space-3);
+    min-width: 0;
+}
+
+.site-macro-bloco__tabela-linha {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-2);
+    border: var(--kami-border-soft);
+    padding: var(--kami-space-3);
+}
+
+.site-macro-bloco__tabela-rotulo {
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-bloco__acoes-linha {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kami-space-2);
+}
+
+.site-macro-bloco__adicionar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--kami-space-2);
+}
+
+.site-macro-bloco__adicionar label {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.site-macro-valor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-2);
+    min-width: 0;
+    border: var(--kami-border-soft);
+    padding: var(--kami-space-3);
+    background: var(--kami-surface);
+}
+
+.site-macro-valor__tipo,
+.site-macro-valor__op {
+    max-width: 280px;
+}
+
+.site-macro-valor__attr,
+.site-macro-valor__grupo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-2);
+    min-width: 0;
+}
+
+.site-macro-valor__seta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    flex: none;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-valor__parte {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--kami-space-2);
+    min-width: 0;
+}
+
+.site-macro-valor:not(.site-macro-valor--compacto) .kami-input {
+    width: 100%;
+    min-width: 0;
+}
+
+.site-macro-chip {
+    height: 40px;
+    min-height: 40px;
+    max-width: 100%;
+}
+
+.site-macro-valor--compacto {
+    display: contents;
+}
+
+.site-macro-valor--compacto .kami-input {
+    width: auto;
+    height: 40px;
+    min-height: 40px;
+    min-width: 0;
+    flex: 0 0 auto;
+}
+
+.site-macro-valor--compacto .site-macro-valor__num,
+.site-macro-valor--compacto .site-macro-valor__sep {
+    width: 76px;
+}
+
+.site-macro-valor--compacto .site-macro-valor__var {
+    width: 132px;
+}
+
+.site-macro-valor--compacto .site-macro-valor__texto {
+    width: 200px;
+}
+
+.site-macro-valor--compacto .site-macro-valor__formula {
+    width: 172px;
+}
+
+.site-macro-valor--compacto .site-macro-valor__bool {
+    width: 140px;
+}
+
+.site-macro-valor--compacto .site-macro-valor__attr-secao,
+.site-macro-valor--compacto .site-macro-valor__attr-nome {
+    width: 136px;
+}
+
+.site-macro-valor--compacto .site-macro-valor__tipo {
+    width: 140px;
+    min-width: 140px;
+    max-width: 140px;
+    padding-inline: 8px 26px;
+}
+
+.site-macro-valor--compacto .site-macro-valor__op {
+    appearance: none;
+    -webkit-appearance: none;
+    width: auto;
+    min-width: 72px;
+    max-width: 230px;
+    padding-inline: 8px 26px;
+    background-color: var(--kami-surface);
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--kami-text-muted) 50%),
+        linear-gradient(135deg, var(--kami-text-muted) 50%, transparent 50%);
+    background-position:
+        calc(100% - 15px) 50%,
+        calc(100% - 10px) 50%;
+    background-size:
+        5px 5px,
+        5px 5px;
+    background-repeat: no-repeat;
+    color: var(--kami-text);
+    text-align: left;
+}
+
+.site-macro-valor__op option {
+    background: var(--kami-surface);
+    color: var(--kami-text);
+}
+
+.site-macro-modal--editor .site-macro-bloco--dados .site-macro-chip {
+    border-color: var(--kami-accent-300);
+}
+
+.site-macro-modal--editor .site-macro-bloco--atributos .site-macro-chip {
+    border-color: var(--kami-line-strong);
+}
+
+.site-macro-modal--editor .site-macro-bloco--variaveis .site-macro-chip {
+    border-color: var(--kami-live-300);
+}
+
+.site-macro-modal--editor .site-macro-bloco--logica .site-macro-chip {
+    border-color: var(--kami-warn-300);
+}
+
+.site-macro-valor--compacto .site-macro-valor__attr-prop {
+    width: auto;
+    min-width: 96px;
+    max-width: 200px;
+}
+
+.site-macro-valor--compacto .site-macro-valor__attr,
+.site-macro-valor--compacto .site-macro-valor__grupo,
+.site-macro-valor--compacto .site-macro-valor__parte {
+    display: contents;
+}
+
+.site-macro-valor--compacto .site-macro-valor__nota-ficha {
+    flex: 1 1 100%;
+}
+
+.site-macro-valor__rolar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.site-macro-valor__separador-rotulo {
+    font-size: 12px;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-valor--compacto .kami-input:focus-visible,
+.site-macro-bloco__alvo .kami-input:focus-visible,
+.site-macro-bloco__frase > .kami-input:focus-visible {
+    outline: 2px solid var(--kami-accent-300);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--kami-accent-300) 35%, transparent);
+}
+
+.site-macro-bloco__check.site-macro-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--kami-space-2);
+    min-height: 44px;
+    color: var(--kami-text);
+    cursor: pointer;
+}
+
+/* Receita numerada (aba VISUAL) */
+.site-macro-blocos.site-macro-receita:not(.site-macro-blocos--aninhado) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 272px;
+    gap: var(--kami-space-4);
+    align-items: start;
+}
+
+.site-macro-receita__coluna {
+    width: 100%;
+    min-width: 0;
+}
+
+.site-macro-instrucao__cabecalho {
+    flex-wrap: wrap;
+}
+
+.site-macro-instrucao__numero {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 14px;
+    font-weight: 700;
+    color: #04121f;
+    background: var(--kami-line-strong);
+}
+
+.site-macro-instrucao__numero--dados {
+    background: var(--kami-accent-300);
+}
+
+.site-macro-instrucao__numero--atributos {
+    background: var(--kami-line-strong);
+    color: var(--kami-text-inverse);
+}
+
+.site-macro-instrucao__numero--variaveis {
+    background: var(--kami-live-300);
+    color: #052e05;
+}
+
+.site-macro-instrucao__numero--logica {
+    background: var(--kami-warn-300);
+    color: #3a2400;
+}
+
+.site-macro-instrucao__titulo {
+    flex: 1 1 140px;
+    min-width: 0;
+    font-weight: 600;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-instrucao__erro {
+    flex: none;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid var(--kami-danger-200);
+    background: var(--kami-danger-soft);
+    color: var(--kami-danger-200);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+}
+
+.site-macro-receita__faixas {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-width: 0;
+    padding: 10px;
+    border: var(--kami-border);
+    border-left: 4px solid var(--kami-warn-300);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-receita__faixa {
+    min-width: 0;
+}
+
+.site-macro-receita__faixa--se {
+    padding: 8px 8px 8px 12px;
+    border-left: 4px solid var(--kami-live-300);
+    background: var(--kami-live-soft);
+}
+
+.site-macro-receita__faixa--senao {
+    margin-top: 6px;
+    padding: 14px 8px 8px 12px;
+    border-top: 2px solid var(--kami-line-strong);
+    border-left: 4px solid var(--kami-accent-300);
+    background: var(--kami-accent-soft);
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco {
+    padding: 0 12px 12px;
+    border: 1px solid var(--kami-line);
+    border-radius: 0;
+    background: var(--kami-surface);
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco + .site-macro-bloco {
+    margin-top: 12px;
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco--dados {
+    border-left: 4px solid var(--kami-accent-300);
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco--atributos {
+    border-left: 4px solid var(--kami-line-strong);
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco--variaveis {
+    border-left: 4px solid var(--kami-live-300);
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco--logica {
+    border-left: 4px solid var(--kami-warn-300);
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco__alca {
+    border-color: transparent;
+    background: transparent;
+    color: var(--kami-text);
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco__alca:hover:not(:disabled) {
+    background: var(--kami-accent-soft);
+    color: var(--kami-text);
+}
+
+.site-macro-blocos--aninhado .site-macro-icone {
+    border-color: var(--kami-line);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-blocos--aninhado .site-macro-instrucao__cabecalho {
+    flex-wrap: nowrap;
+    margin-inline: -12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--kami-line-strong);
+}
+
+.site-macro-blocos--aninhado .site-macro-instrucao__titulo {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.site-macro-blocos--aninhado .site-macro-bloco__acoes {
+    flex: none;
+}
+
+@media (max-width: 720px) {
+    .site-macro-blocos--aninhado .site-macro-instrucao__cabecalho {
+        flex-wrap: wrap;
+    }
+
+    .site-macro-blocos--aninhado .site-macro-instrucao__titulo {
+        flex-basis: 140px;
+    }
+
+    .site-macro-blocos--aninhado .site-macro-bloco__acoes {
+        margin-left: auto;
+    }
+}
+
+.site-macro-receita__faixa .site-macro-valor__preset {
+    width: 140px;
+    min-width: 140px;
+}
+
+.site-macro-receita__faixa .site-macro-valor__texto {
+    width: 180px;
+}
+
+.site-macro-receita__faixa-rotulo {
+    display: inline-block;
+    margin: 0 0 var(--kami-space-2);
+    padding: 2px 8px;
+    border: 1px solid var(--kami-warn-300);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--kami-warn-300);
+}
+
+.site-macro-receita__faixa--se .site-macro-receita__faixa-rotulo {
+    border-color: var(--kami-live-300);
+    background: var(--kami-live-950);
+    color: var(--kami-live-300);
+}
+
+.site-macro-receita__faixa--senao .site-macro-receita__faixa-rotulo {
+    border-color: var(--kami-accent-300);
+    background: var(--kami-accent-950);
+    color: var(--kami-accent-300);
+}
+
+.site-macro-receita__toggle {
+    align-self: flex-start;
+    min-height: 40px;
+    padding: 0 12px;
+    border: var(--kami-border);
+    background: transparent;
+    color: var(--kami-accent-300);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+}
+
+.site-macro-receita__resumo-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 10px;
+    border: 1px dashed var(--kami-line-strong);
+    color: var(--kami-text-muted);
+    font-size: 13px;
+}
+
+.site-macro-receita__vazio {
+    padding: 20px;
+    border: 1.5px dashed var(--kami-line-strong);
+    color: var(--kami-text-muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.site-macro-receita__vazio-ramo {
+    margin: 0;
+    color: var(--kami-text-muted);
+    font-size: 13px;
+}
+
+.site-macro-receita__adicionar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-receita__escolher {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--kami-space-2);
+    width: 100%;
+    min-height: 44px;
+    border: 1.5px dashed var(--kami-accent-300);
+    background: transparent;
+    color: var(--kami-accent-300);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+}
+
+.site-macro-receita__painel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    padding: var(--kami-space-3);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-receita__dica {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-receita__grupo-titulo {
+    margin: 0 0 var(--kami-space-1);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-receita__grupo--preparar .site-macro-receita__grupo-titulo {
+    color: var(--kami-live-300);
+}
+
+.site-macro-receita__grupo--acontece .site-macro-receita__grupo-titulo {
+    color: var(--kami-accent-300);
+}
+
+.site-macro-receita__grupo--decisao .site-macro-receita__grupo-titulo,
+.site-macro-receita__grupo--repeticao .site-macro-receita__grupo-titulo {
+    color: var(--kami-warn-300);
+}
+
+.site-macro-receita__acao {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kami-space-2);
+    width: 100%;
+    min-height: 44px;
+    margin-top: var(--kami-space-1);
+    padding: var(--kami-space-2) var(--kami-space-3);
+    border: var(--kami-border);
+    border-left: 6px solid var(--kami-line-strong);
+    background: var(--kami-surface);
+    color: var(--kami-text);
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.site-macro-receita__grupo--preparar .site-macro-receita__acao {
+    border-left-color: var(--kami-live-300);
+}
+
+.site-macro-receita__grupo--acontece .site-macro-receita__acao {
+    border-left-color: var(--kami-accent-300);
+}
+
+.site-macro-receita__grupo--decisao .site-macro-receita__acao,
+.site-macro-receita__grupo--repeticao .site-macro-receita__acao {
+    border-left-color: var(--kami-warn-300);
+}
+
+.site-macro-receita__acao:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.site-macro-receita__resumo-mobile {
+    display: none;
+}
+
+.site-macro-receita__resumo {
+    position: sticky;
+    top: var(--kami-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-width: 0;
+    padding: var(--kami-space-4);
+    border: var(--kami-border-accent);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-receita__resumo-titulo {
+    margin: 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--kami-accent-300);
+}
+
+.site-macro-receita__resumo-texto {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--kami-text-muted);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-receita__testar {
+    width: 100%;
+    min-height: 40px;
+}
+
+.site-macro-receita__teste {
+    margin: 0;
+    padding-top: 10px;
+    border-top: var(--kami-border-soft);
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-receita__teste--erro {
+    color: var(--kami-danger-200);
+}
+
+.site-macro-receita__teste-mensagens {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-1);
+    padding-top: 10px;
+    border-top: var(--kami-border-soft);
+}
+
+.site-macro-receita__teste-mensagem {
+    margin: 0;
+    padding-left: var(--kami-space-2);
+    border-left: 3px solid var(--kami-accent-300);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--kami-accent-300);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-valor__preset {
+    width: 172px;
+    padding-inline: 8px 26px;
+}
+
+.site-macro-valor__resumo {
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px dashed var(--kami-line-strong);
+    color: var(--kami-text-muted);
+    font-size: 13px;
+}
+
+.site-macro-valor__avancado {
+    min-height: 40px;
+    padding: 0 10px;
+    border: var(--kami-border);
+    background: transparent;
+    color: var(--kami-text-muted);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+}
+
+.site-macro-valor__avancado:hover:not(:disabled),
+.site-macro-receita__toggle:hover:not(:disabled),
+.site-macro-receita__escolher:hover:not(:disabled) {
+    border-color: var(--kami-accent-300);
+    background: var(--kami-accent-soft);
+    color: var(--kami-accent-300);
+}
+
+@media (max-width: 900px) {
+    .site-macro-blocos.site-macro-receita:not(.site-macro-blocos--aninhado) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .site-macro-receita__resumo {
+        position: static;
+    }
+}
+
+@media (max-width: 720px) {
+    .site-macro-receita__faixas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .site-macro-instrucao__erro,
+    .site-macro-receita__toggle,
+    .site-macro-valor__avancado {
+        min-height: 44px;
+    }
+}
+
+@media (min-width: 901px) {
+    .site-macro-blocos:not(.site-macro-blocos--aninhado) {
+        display: grid;
+        grid-template-columns: 220px minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 900px) {
+    .site-macro-blocos {
+        flex-direction: column;
+    }
+
+    .site-macro-paleta {
+        position: static;
+        flex: none;
+        width: 100%;
+        max-height: none;
+    }
+
+    .site-macro-paleta__grupo {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--kami-space-2);
+    }
+
+    .site-macro-paleta__titulo {
+        grid-column: 1 / -1;
+    }
+
+    .site-macro-modal--editor {
+        width: 100%;
+        padding: 16px;
+    }
+
+    .site-macro-paleta__alternar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        min-height: 44px;
+        padding: var(--kami-space-2) var(--kami-space-3);
+        border: var(--kami-border);
+        background: transparent;
+        color: var(--kami-text);
+        font-family: var(--kami-font-mono, monospace);
+        font-size: 12px;
+        letter-spacing: 0.1em;
+        cursor: pointer;
+    }
+
+    .site-macro-blocos--paleta-fechada .site-macro-paleta__corpo {
+        display: none;
+    }
+}
+
+@media (max-width: 720px) {
+    .site-macro-editor-dono__linha,
+    .site-macro-botao {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .site-macro-editor-dono__info,
+    .site-macro-botao__info {
+        flex: 0 1 auto;
+    }
+
+    .site-macro-bloco__campos--alvo {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .site-macro-modal {
+        padding: var(--kami-space-4);
+    }
+
+    .site-macro-modal--editor {
+        width: 100%;
+        padding: 16px;
+    }
+
+    .site-macro-modal--editor .kami-btn,
+    .site-macro-modal--editor .kami-input,
+    .site-macro-modal--editor .site-macro-chip,
+    .site-macro-modal--editor .site-macro-bloco__adicionar select {
+        min-height: 44px;
+    }
+
+    .site-macro-modal--editor .site-macro-bloco__check input[type='checkbox'] {
+        width: 20px;
+        height: 44px;
+        min-height: 44px;
+    }
+
+    .site-macro-modal__rodape {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .site-macro-modal__acoes {
+        justify-content: stretch;
+    }
+
+    .site-macro-modal__acoes .kami-btn {
+        flex: 1 1 auto;
+    }
+}
+
+@media (max-width: 560px) {
+    .site-macro-paleta__grupo {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .site-macro-modal__acoes .kami-btn {
+        flex: 1 1 100%;
+    }
+
+    .site-macro-abas__aba {
+        flex: 1 1 auto;
+    }
+
+    .site-macro-valor--compacto .kami-input,
+    .site-macro-bloco__frase > .kami-input,
+    .site-macro-bloco__alvo .kami-input {
+        flex: 0 0 auto;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .site-macro-valor--compacto .site-macro-valor__tipo,
+    .site-macro-valor--compacto .site-macro-valor__op {
+        flex: 0 0 auto;
+    }
+
+    .site-macro-bloco__frase {
+        min-width: 0;
+    }
+}
+
+@media (max-width: 480px) {
+    .site-macro-bloco__acoes .site-macro-icone {
+        width: 44px;
+        height: 44px;
+    }
+
+    .site-macro-chip,
+    .site-macro-bloco__alca,
+    .site-macro-paleta__item,
+    .site-macro-bloco__expansao .kami-btn,
+    .site-macro-bloco__adicionar .kami-btn {
+        min-height: 44px;
+    }
+
+    .site-macro-execucao__trace {
+        max-height: 200px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .site-macro-modal,
+    .site-macro-paleta__item,
+    .site-macro-icone,
+    .site-macro-abas__aba {
+        transition: none;
+    }
+}
+
+/* Importar macro na ficha (modal de nova seção) */
+.site-macro-import {
+    width: min(688px, 94vw);
+}
+
+.site-macro-import__cota {
+    margin: 0;
+    font-family: var(--kami-font-mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-import__cota--limite {
+    color: var(--kami-warn-300);
+}
+
+.site-macro-import__limite {
+    margin: 0;
+    border: var(--kami-border);
+    border-color: var(--kami-warn-700);
+    background: var(--kami-warn-950);
+    color: var(--kami-warn-100);
+    padding: var(--kami-space-3) var(--kami-space-4);
+    font-size: 14px;
+}
+
+.site-macro-import__modos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--kami-space-2);
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.site-macro-import__modo {
+    display: flex;
+    gap: var(--kami-space-2);
+    align-items: flex-start;
+    min-height: 44px;
+    padding: var(--kami-space-3);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+    color: var(--kami-text);
+    cursor: pointer;
+    min-width: 0;
+}
+
+.site-macro-import__modo input,
+.site-macro-import__item input,
+.site-macro-import__como-opcao input {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    margin-top: 2px;
+    accent-color: var(--kami-accent);
+}
+
+.site-macro-import__modo strong,
+.site-macro-import__como-opcao strong {
+    display: block;
+    font-size: 14px;
+    letter-spacing: 0.03em;
+}
+
+.site-macro-import__modo small,
+.site-macro-import__como-opcao small {
+    display: block;
+    margin-top: var(--kami-space-1);
+    color: var(--kami-text-muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.site-macro-import__modo--ativo,
+.site-macro-import__item--ativo,
+.site-macro-import__como-opcao--ativo {
+    border-color: var(--kami-accent);
+    background: var(--kami-accent-soft);
+}
+
+.site-macro-import__painel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    min-width: 0;
+}
+
+.site-macro-import__lista,
+.site-macro-import__como {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-2);
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.site-macro-import__item,
+.site-macro-import__como-opcao {
+    display: flex;
+    align-items: center;
+    gap: var(--kami-space-3);
+    min-height: 44px;
+    padding: var(--kami-space-3);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+    color: var(--kami-text);
+    cursor: pointer;
+    min-width: 0;
+}
+
+.site-macro-import__item-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.site-macro-import__item-info strong {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.site-macro-import__item-info small {
+    display: block;
+    margin-top: 2px;
+    font-family: var(--kami-font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-import__link-linha {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kami-space-2);
+    align-items: flex-start;
+}
+
+.site-macro-import__link-linha .kami-input {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.site-macro-import__senha {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--kami-space-3);
+    border: var(--kami-border-soft);
+    background: var(--kami-surface-2);
+    padding: var(--kami-space-4);
+}
+
+.site-macro-import__senha .kami-field {
+    width: 100%;
+}
+
+.site-macro-import__resolvida {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+    padding: var(--kami-space-4);
+    min-width: 0;
+}
+
+.site-macro-import__resolvida-topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-import__resolvida-nome {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: 20px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-import__confirmar {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--kami-space-3);
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--kami-text);
+    font-size: 14px;
+}
+
+.site-macro-import__confirmar input {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    margin-top: 2px;
+    accent-color: var(--kami-accent);
+}
+
+.site-macro-import__modo:has(input:focus-visible),
+.site-macro-import__item:has(input:focus-visible),
+.site-macro-import__como-opcao:has(input:focus-visible),
+.site-macro-import__confirmar:has(input:focus-visible) {
+    box-shadow: var(--kami-shadow-focus);
+}
+
+@media (max-width: 720px) {
+    .site-macro-import__modos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 560px) {
+    .site-macro-import .site-macro-modal__acoes .kami-btn {
+        flex: 1 1 100%;
+    }
+
+    .site-macro-import__link-linha .kami-btn {
+        flex: 1 1 100%;
+    }
+}
+
+/* Checkbox e radio do site: quadrado vazado (check C) + moldura de botão nas linhas standalone */
+input[type='checkbox'],
+input[type='radio'] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    flex: none;
+    margin: 0;
+    vertical-align: middle;
+    border: 2px solid var(--kami-line-strong);
+    border-radius: 0;
+    background: var(--kami-surface);
+    cursor: pointer;
+}
+
+input[type='checkbox']:checked,
+input[type='radio']:checked {
+    border-color: var(--kami-accent-500);
+    background: var(--kami-accent-950);
+}
+
+input[type='checkbox']:checked::after,
+input[type='radio']:checked::after {
+    content: '';
+    width: 12px;
+    height: 7px;
+    margin-bottom: 3px;
+    border-bottom: 3px solid var(--kami-accent-300);
+    border-left: 3px solid var(--kami-accent-300);
+    transform: rotate(-45deg);
+}
+
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+    outline-style: none;
+    outline-width: 0;
+    box-shadow: none;
+}
+
+.site-macro-modal--editor .site-macro-bloco__check input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+    min-height: 22px;
+}
+
+.site-check-linha {
+    display: flex;
+    align-items: center;
+    gap: var(--kami-space-3);
+    min-height: 48px;
+    padding: 10px 14px;
+    border: 1px solid var(--kami-accent-600);
+    border-left: 4px solid var(--kami-accent-600);
+    background: var(--kami-surface);
+    cursor: pointer;
+}
+
+.site-check-linha:has(> input:checked) {
+    border-left-color: var(--kami-accent-300);
+    background: var(--kami-accent-950);
+}
+
+.site-check-linha:has(> input:disabled) {
+    border-color: var(--kami-line);
+    border-left-color: var(--kami-line-strong);
+    color: var(--kami-text-muted);
+}
+
+.site-check-linha:focus-within {
+    outline-style: none;
+    outline-width: 0;
+    box-shadow: none;
+}
+
+.site-check-linha:focus-within input[type='checkbox']:focus-visible {
+    outline-style: none;
+    outline-width: 0;
+    box-shadow: none;
+}
+
+.site-check-linha input[type='checkbox'] {
+    align-self: center;
+}
+
+.site-macro-bloco__check,
+.site-editor__status-blink,
+.site-editor__barra-alerta-toggle {
+    display: inline-flex;
+    align-items: center;
+}
+
+.site-macro-bloco__check input[type='checkbox'],
+.site-editor__status-blink input[type='checkbox'],
+.site-editor__barra-alerta-toggle input[type='checkbox'] {
+    flex: none;
+    align-self: center;
+    vertical-align: baseline;
+}
+
+/* Histórico local de execuções (localStorage, sem servidor) */
+.site-macro-historico {
+    width: min(640px, 94vw);
+}
+
+.site-macro-historico__contador {
+    margin: var(--kami-space-1) 0 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-historico__lista {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-height: 0;
+    max-height: 52vh;
+    overflow-y: auto;
+}
+
+.site-macro-historico__entrada {
+    padding: var(--kami-space-3) var(--kami-space-4);
+    border: var(--kami-border);
+    border-left: 4px solid var(--kami-accent-300);
+    background: var(--kami-surface-2);
+}
+
+.site-macro-historico__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--kami-space-1) var(--kami-space-3);
+}
+
+.site-macro-historico__botao {
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: var(--kami-accent-300);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-historico__data {
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-historico__resultado {
+    margin: var(--kami-space-2) 0 0;
+    font-family: var(--kami-font-display);
+    font-size: 20px;
+    line-height: 1.3;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-historico__quebra {
+    margin: var(--kami-space-1) 0 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 12px;
+    color: var(--kami-text-muted);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-historico__falas {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-1);
+    margin-top: var(--kami-space-2);
+}
+
+.site-macro-historico__fala {
+    display: flex;
+    align-items: center;
+    gap: var(--kami-space-2);
+    padding: 6px 10px;
+    border: 1px solid var(--kami-accent-300);
+    background: var(--kami-accent-950);
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-historico__fala-selo {
+    flex: none;
+    padding: 2px 6px;
+    border: 1px solid var(--kami-accent-300);
+    color: var(--kami-accent-300);
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 10px;
+    line-height: 1;
+    letter-spacing: 0.1em;
+}
+
+.site-macro-historico__passos {
+    margin: var(--kami-space-2) 0 0;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 11px;
+    color: var(--kami-text-muted);
+}
+
+@media (max-width: 720px) {
+    .site-macro-historico__lista {
+        max-height: 58vh;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .site-macro-historico {
+        transition: none;
+    }
+}
+
+/* --- Tutoriais: índice, busca e artigo ------------------------------------- */
+
+.site-tutoriais {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(20px, 2.6vw, 32px);
+    padding-block: clamp(32px, 5vw, 64px) 0;
+}
+
+.site-tutoriais .kami-btn {
+    min-height: 40px;
+}
+
+.site-tutoriais__hero {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    padding-bottom: var(--kami-space-5);
+    border-bottom: var(--kami-border);
+}
+
+.site-tutoriais__titulo {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: clamp(36px, 6.4vw, 80px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+}
+
+.site-tutoriais__descricao {
+    max-width: none;
+}
+
+.site-tutoriais__busca {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    padding: var(--kami-space-6);
+}
+
+.site-tutoriais__campo-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.site-tutoriais__campo {
+    width: 100%;
+    min-height: 36px;
+    padding-right: 40px;
+}
+
+.site-tutoriais__campo::-webkit-search-cancel-button {
+    display: none;
+}
+
+.site-tutoriais__limpar {
+    position: absolute;
+    right: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--kami-text-dim);
+    cursor: pointer;
+}
+
+.site-tutoriais__limpar:hover {
+    color: var(--kami-accent);
+}
+
+.site-tutoriais__limpar:focus-visible {
+    outline: 2px solid var(--kami-accent);
+    outline-offset: 1px;
+}
+
+.site-tutoriais__dica,
+.site-tutoriais__meta {
+    margin: 0;
+    font-family: var(--kami-font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--kami-text-dim);
+}
+
+.site-tutoriais__dica {
+    font-size: 10px;
+}
+
+.site-tutoriais__meta {
+    font-size: var(--kami-text-xs);
+    letter-spacing: 0.1em;
+}
+
+.site-tutoriais__lista {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.site-tutoriais__linha {
+    border-top: var(--kami-border);
+}
+
+.site-tutoriais__link {
+    display: flex;
+    align-items: center;
+    gap: var(--kami-space-8);
+    padding: var(--kami-space-7) var(--kami-space-8);
+    color: inherit;
+    text-decoration: none;
+    transition: background-color var(--kami-dur-fast) var(--kami-ease);
+}
+
+.site-tutoriais__link:hover {
+    background: var(--kami-accent-soft);
+    text-decoration: none;
+}
+
+.site-tutoriais__link:focus-visible {
+    outline: 2px solid var(--kami-accent);
+    outline-offset: -2px;
+}
+
+.site-tutoriais__indice {
+    flex: none;
+    width: 22px;
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-sm);
+    letter-spacing: 0.05em;
+    color: var(--kami-text-dim);
+}
+
+.site-tutoriais__principal {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--kami-space-2);
+    min-width: 0;
+}
+
+.site-tutoriais__nome {
+    margin: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--kami-text);
+}
+
+.site-tutoriais__resumo {
+    font-family: var(--site-font-prosa);
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--kami-text-muted);
+}
+
+.site-tutoriais__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kami-space-3);
+    padding-top: var(--kami-space-1);
+}
+
+.site-tutoriais__lado {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--kami-space-4);
+}
+
+.site-tutoriais__abrir {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    padding: var(--kami-space-2) var(--kami-space-5);
+    border: 1px solid color-mix(in srgb, var(--kami-accent) 55%, var(--kami-line));
+    background: var(--kami-accent-soft);
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-2xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--kami-accent);
+}
+
+.site-tutoriais__link:hover .site-tutoriais__abrir {
+    border-color: var(--kami-accent);
+}
+
+.site-tutoriais__destaque {
+    padding: 0 2px;
+    background: var(--kami-accent-soft);
+    color: var(--kami-text);
+}
+
+.site-tutoriais__vazio {
+    padding: var(--kami-space-4) var(--kami-space-6) var(--kami-space-8);
+}
+
+.site-tutoriais__vazio .kami-empty {
+    align-items: center;
+    text-align: center;
+}
+
+/* Artigo do tutorial */
+
+.site-tutorial-artigo {
+    padding-block: clamp(32px, 6vw, 88px) 0;
+}
+
+.site-tutorial-artigo__layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 820px);
+    gap: 32px;
+    align-items: start;
+}
+
+.site-tutorial-artigo__coluna {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.site-tutorial-indice {
+    position: sticky;
+    top: 112px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-width: 0;
+}
+
+.site-tutorial-indice__titulo {
+    margin: 0;
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-xs);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--kami-text-dim);
+}
+
+.site-tutorial-indice__lista {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: var(--kami-space-2) 0 0;
+    list-style: none;
+}
+
+.site-tutorial-indice__link {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    padding: var(--kami-space-3) var(--kami-space-5);
+    border-left: 2px solid transparent;
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-sm);
+    line-height: 1.5;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--kami-text-muted);
+    text-decoration: none;
+    transition:
+        color var(--kami-dur-fast) var(--kami-ease),
+        background-color var(--kami-dur-fast) var(--kami-ease),
+        border-color var(--kami-dur-fast) var(--kami-ease);
+}
+
+.site-tutorial-indice__link:hover {
+    background: var(--kami-accent-soft);
+    color: var(--kami-accent-300);
+    text-decoration: none;
+}
+
+.site-tutorial-indice__link--ativo {
+    border-left-color: var(--kami-accent);
+    background: var(--kami-accent-soft);
+    color: var(--kami-accent-300);
+}
+
+.site-tutorial-indice__link:focus-visible {
+    outline: 2px solid var(--kami-accent);
+    outline-offset: 2px;
+}
+
+.site-tutorial-indice__nota {
+    margin: var(--kami-space-2) 0 0;
+    padding-top: var(--kami-space-5);
+    border-top: var(--kami-border-soft);
+    font-family: var(--kami-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--kami-text-dim);
+}
+
+.site-tutorial-indice-mobile {
+    display: none;
+}
+
+.site-tutorial-cabecalho {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-7);
+    padding-bottom: 28px;
+    border-bottom: var(--kami-border);
+}
+
+.site-tutorial-cabecalho__topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kami-space-6);
+    flex-wrap: wrap;
+}
+
+.site-tutorial-cabecalho__voltar {
+    gap: var(--kami-space-3);
+    min-height: 36px;
+    padding-block: 8px;
+}
+
+.site-tutorial-cabecalho__voltar-curto {
+    display: none;
+}
+
+.site-tutorial-cabecalho__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kami-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.site-tutorial-cabecalho__titulo {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: clamp(38px, 6vw, 68px);
+    font-weight: 700;
+    line-height: 0.95;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-tutorial-cabecalho__resumo {
+    max-width: 700px;
+}
+
+.site-tutorial-cabecalho__meta {
+    margin: 0;
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--kami-text-dim);
+}
+
+.site-tutorial-secoes {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    padding-block: 32px;
+}
+
+.site-tutorial-secao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-6);
+    min-width: 0;
+    scroll-margin-top: 116px;
+}
+
+.site-tutorial-secao > h2 {
+    margin: 0;
+    font-family: var(--kami-font-display);
+    font-size: clamp(22px, 2vw, 24px);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    color: var(--kami-text);
+}
+
+.site-tutorial-prosa {
+    margin: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--kami-text-muted);
+}
+
+.site-tutorial-prosa strong,
+.site-tutorial-passos__texto strong,
+.site-tutorial-lista__item strong,
+.site-tutorial-destaque__texto strong {
+    color: var(--kami-text);
+    font-weight: 500;
+}
+
+.site-tutorial-codigo {
+    padding: 1px 5px;
+    border: var(--kami-border-soft);
+    background: var(--kami-surface);
+    font-family: var(--kami-font-mono);
+    font-size: 0.86em;
+    color: var(--kami-accent-300);
+    overflow-wrap: anywhere;
+}
+
+.site-tutorial-codigo-bloco {
+    margin: 0;
+    min-width: 0;
+    max-width: 100%;
+    border: var(--kami-border);
+    background: var(--kami-surface);
+}
+
+.site-tutorial-codigo-bloco__rotulo {
+    padding: 10px var(--kami-space-4);
+    border-bottom: var(--kami-border-soft);
+    font-family: var(--kami-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--kami-accent-300);
+}
+
+.site-tutorial-codigo-bloco__pre {
+    margin: 0;
+    padding: var(--kami-space-4);
+    overflow-x: auto;
+    font-family: var(--kami-font-mono);
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--kami-text);
+    white-space: pre;
+    tab-size: 2;
+}
+
+.site-tutorial-codigo-bloco__pre:focus-visible {
+    outline: 2px solid var(--kami-accent-300);
+    outline-offset: -2px;
+}
+
+.site-tutorial-passos {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.site-tutorial-passos__item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--kami-space-6);
+    padding-bottom: var(--kami-space-6);
+    border-bottom: var(--kami-border-soft);
+}
+
+.site-tutorial-passos__item:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.site-tutorial-passos__numero {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: var(--kami-accent-300);
+    color: #04121f;
+    font-family: var(--kami-font-mono);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.site-tutorial-passos__texto {
+    margin: 0;
+    min-width: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--kami-text-muted);
+}
+
+.site-tutorial-lista {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.site-tutorial-lista__item {
+    position: relative;
+    padding-left: 18px;
+    font-family: var(--site-font-prosa);
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--kami-text-muted);
+}
+
+.site-tutorial-lista__item::before {
+    content: '';
+    position: absolute;
+    top: 0.52em;
+    left: 0;
+    width: 6px;
+    height: 6px;
+    background: var(--kami-accent);
+    box-shadow: 0 0 6px var(--kami-accent-glow);
+}
+
+.site-tutorial-destaque__texto {
+    margin: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--kami-text-muted);
+}
+
+.site-tutorial-exemplo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 272px;
+    gap: var(--kami-space-4);
+    align-items: start;
+}
+
+.site-tutorial-exemplo__resumo {
+    position: static;
+}
+
+.site-tutorial-receita {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-4);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.site-tutorial-receita__instrucao {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-4);
+    min-width: 0;
+    padding: var(--kami-space-4);
+    border: var(--kami-border);
+    background: var(--kami-surface);
+}
+
+.site-tutorial-receita__instrucao--condicao {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.site-tutorial-receita__cabecalho {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-4);
+    min-width: 0;
+}
+
+.site-tutorial-receita__numero {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: var(--kami-live-300);
+    color: #052e05;
+    font-family: var(--kami-font-mono);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.site-tutorial-receita__numero--logica {
+    background: var(--kami-warn-300);
+    color: #3a2400;
+}
+
+.site-tutorial-receita__numero--resultado {
+    background: var(--kami-accent-300);
+    color: #04121f;
+}
+
+.site-tutorial-receita__titulo {
+    font-family: var(--kami-font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--kami-text);
+}
+
+.site-tutorial-receita__operador {
+    font-family: var(--kami-font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--kami-text-muted);
+}
+
+.site-tutorial-receita__chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 var(--kami-space-5);
+    border: 1px solid var(--kami-line);
+    background: var(--kami-surface);
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-md);
+}
+
+.site-tutorial-receita__chip--variavel {
+    border-color: var(--kami-live-300);
+    color: var(--kami-live-300);
+}
+
+.site-tutorial-receita__chip--dados {
+    border-color: var(--kami-accent);
+    color: var(--kami-accent-300);
+}
+
+.site-tutorial-receita__faixas {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    padding: var(--kami-space-5);
+    border: var(--kami-border);
+    border-left: 4px solid var(--kami-warn-300);
+    background: var(--kami-surface-2);
+}
+
+.site-tutorial-receita__faixa {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-width: 0;
+}
+
+.site-tutorial-receita__faixa--se {
+    padding: var(--kami-space-4) var(--kami-space-4) var(--kami-space-4) var(--kami-space-6);
+    border-left: 4px solid var(--kami-live-300);
+    background: var(--kami-live-soft);
+}
+
+.site-tutorial-receita__faixa--senao {
+    padding: var(--kami-space-5) var(--kami-space-4) var(--kami-space-4) var(--kami-space-6);
+    border-top: 2px solid var(--kami-line-strong);
+    border-left: 4px solid var(--kami-accent-300);
+    background: var(--kami-accent-soft);
+}
+
+.site-tutorial-receita__faixa-rotulo {
+    margin: 0;
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-xs);
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+}
+
+.site-tutorial-receita__faixa--se .site-tutorial-receita__faixa-rotulo {
+    color: var(--kami-live-300);
+}
+
+.site-tutorial-receita__faixa--senao .site-tutorial-receita__faixa-rotulo {
+    color: var(--kami-accent-300);
+}
+
+.site-tutorial-receita__sub-bloco {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--kami-space-4) var(--kami-space-5) var(--kami-space-4) var(--kami-space-6);
+    border: var(--kami-border);
+    border-left: 3px solid var(--kami-accent-300);
+    background: var(--kami-surface);
+}
+
+.site-tutorial-receita__sub-rotulo {
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-2xs);
+    letter-spacing: 0.1em;
+    color: var(--kami-text-dim);
+}
+
+.site-tutorial-receita__sub-texto {
+    margin: 0;
+    font-family: var(--site-font-prosa);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--kami-text);
+}
+
+.site-tutorial-navegacao {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--kami-space-8);
+}
+
+.site-tutorial-navegacao__link {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-2);
+    padding: var(--kami-space-8);
+    border: var(--kami-border);
+    background: rgba(10, 10, 10, 0.78);
+    color: inherit;
+    text-decoration: none;
+    transition:
+        border-color var(--kami-dur-fast) var(--kami-ease),
+        background-color var(--kami-dur-fast) var(--kami-ease);
+}
+
+.site-tutorial-navegacao__link:hover {
+    border-color: var(--kami-line-strong);
+    background: var(--kami-accent-soft);
+    text-decoration: none;
+}
+
+.site-tutorial-navegacao__link:focus-visible {
+    outline: 2px solid var(--kami-accent);
+    outline-offset: 2px;
+}
+
+.site-tutorial-navegacao__link--proximo {
+    align-items: flex-end;
+    text-align: right;
+}
+
+.site-tutorial-navegacao__rotulo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--kami-space-3);
+    font-family: var(--kami-font-mono);
+    font-size: var(--kami-text-xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--kami-text-dim);
+}
+
+.site-tutorial-navegacao__link--proximo .site-tutorial-navegacao__rotulo {
+    color: var(--kami-accent-300);
+}
+
+.site-tutorial-navegacao__titulo {
+    font-family: var(--kami-font-display);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--kami-text);
+}
+
+.site-tutorial-link {
+    color: var(--kami-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.site-tutorial-link:hover {
+    color: var(--kami-accent-2);
+}
+
+.site-macro-editor__tutorial {
+    margin: 0;
+}
+
+.site-macro-editor__painel .kami-field > .site-macro-editor__tutorial {
+    margin-top: 6px;
+}
+
+.site-macro-editor-dono__tutorial,
+.site-ficha-publica__tutorial {
+    margin-top: var(--kami-space-4);
+}
+
+.site-macro-clonar-box__tutorial {
+    margin: 0;
+}
+
+@media (max-width: 1160px) {
+    .site-tutorial-artigo__layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
+
+    .site-tutorial-indice {
+        display: none;
+    }
+
+    .site-tutorial-indice-mobile {
+        display: block;
+        margin-top: var(--kami-space-6);
+        border: var(--kami-border);
+        background: rgba(10, 10, 10, 0.78);
+    }
+
+    .site-tutorial-indice-mobile summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 44px;
+        padding: var(--kami-space-4) var(--kami-space-6);
+        font-family: var(--kami-font-mono);
+        font-size: var(--kami-text-xs);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--kami-text-muted);
+        cursor: pointer;
+        list-style: none;
+    }
+
+    .site-tutorial-indice-mobile summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .site-tutorial-indice-mobile summary::after {
+        content: '+';
+        color: var(--kami-accent-300);
+    }
+
+    .site-tutorial-indice-mobile[open] summary::after {
+        content: '−';
+    }
+
+    .site-tutorial-indice-mobile .site-tutorial-indice__lista {
+        padding: 0 0 var(--kami-space-4);
+    }
+
+    .site-tutorial-indice-mobile .site-tutorial-indice__link {
+        min-height: 44px;
+    }
+}
+
+@media (max-width: 720px) {
+    .site-tutoriais {
+        gap: 20px;
+        padding-block: 32px 0;
+    }
+
+    .site-tutoriais__busca {
+        padding: var(--kami-space-6);
+    }
+
+    .site-tutoriais__campo {
+        min-height: 44px;
+    }
+
+    .site-tutoriais__limpar {
+        width: 40px;
+        height: 40px;
+    }
+
+    .site-tutoriais__link {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: var(--kami-space-4);
+        padding: var(--kami-space-6);
+    }
+
+    .site-tutoriais__indice {
+        order: 1;
+        width: auto;
+    }
+
+    .site-tutoriais__lado {
+        order: 2;
+        flex-direction: row;
+        align-items: center;
+        gap: var(--kami-space-3);
+        margin-left: auto;
+    }
+
+    .site-tutoriais__principal {
+        order: 3;
+        flex-basis: 100%;
+    }
+
+    .site-tutoriais__vazio {
+        padding: var(--kami-space-4) var(--kami-space-4) var(--kami-space-6);
+    }
+
+    .site-tutorial-artigo {
+        padding-block: 32px 0;
+    }
+
+    .site-tutorial-cabecalho {
+        gap: var(--kami-space-5);
+        padding-bottom: 24px;
+    }
+
+    .site-tutorial-cabecalho__voltar-longo {
+        display: none;
+    }
+
+    .site-tutorial-cabecalho__voltar-curto {
+        display: inline;
+    }
+
+    .site-tutorial-cabecalho__resumo {
+        max-width: none;
+    }
+
+    .site-tutorial-secoes {
+        gap: 24px;
+        padding-block: 24px;
+    }
+
+    .site-tutorial-secao {
+        gap: var(--kami-space-4);
+    }
+
+    .site-tutorial-secao > h2 {
+        font-size: 22px;
+    }
+
+    .site-tutorial-prosa,
+    .site-tutorial-passos__texto,
+    .site-tutorial-lista__item {
+        font-size: 15px;
+    }
+
+    .site-tutorial-passos {
+        gap: var(--kami-space-5);
+    }
+
+    .site-tutorial-passos__item {
+        gap: var(--kami-space-5);
+        padding-bottom: var(--kami-space-5);
+    }
+
+    .site-tutorial-destaque__texto {
+        font-size: 14px;
+    }
+
+    .site-tutorial-codigo-bloco__pre {
+        padding: var(--kami-space-3);
+        font-size: 11px;
+    }
+
+    .site-tutorial-exemplo {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--kami-space-6);
+    }
+
+    .site-tutorial-exemplo .site-macro-receita__testar {
+        min-height: 44px;
+    }
+
+    .site-tutorial-receita__instrucao {
+        gap: var(--kami-space-3);
+    }
+
+    .site-tutorial-navegacao {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--kami-space-5);
+    }
+}
+
+/* --- Ajustes mobile: navbar compacta, editor como página e alvos ---------- */
+
+.site-macro-editor__corpo {
+    display: contents;
+}
+
+.site-rodape__reportar {
+    display: none;
+}
+
+@media (max-width: 720px), (max-height: 560px) {
+    /* Editor de botão vira página inteira no celular (inclusive em paisagem,
+       onde a largura passa de 720px mas a altura é curta): cabeçalho e rodapé
+       fixos, corpo rolável e ações em linha com área segura. */
+    .site-macro-modal--editor {
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: none;
+        transform: none;
+        gap: 0;
+        padding: calc(16px + env(safe-area-inset-top)) 16px 0;
+        border: 0;
+        border-top: 2px solid var(--kami-accent);
+        overflow: hidden;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__topo {
+        flex: none;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__fechar {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .site-macro-modal--editor .site-macro-editor__corpo {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: var(--kami-space-4);
+        min-height: 0;
+        padding-block: 12px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .site-macro-modal--editor .site-macro-editor__corpo > * {
+        flex: none;
+    }
+
+    .site-macro-modal--editor .site-macro-editor__painel {
+        flex: none;
+        min-height: auto;
+        overflow: visible;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__rodape {
+        flex: none;
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--kami-space-2);
+        margin-top: 0;
+        padding-top: 12px;
+        padding-bottom: calc(12px + env(safe-area-inset-bottom));
+        border-top: var(--kami-border-soft);
+        background: var(--kami-surface);
+    }
+
+    .site-macro-modal--editor .site-macro-modal__rodape .site-macro-modal__acoes {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        margin-top: 0;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__rodape .site-macro-modal__acoes .kami-btn {
+        flex: 1 1 0;
+        min-height: 44px;
+    }
+
+    .site-macro-modal__acoes .kami-btn {
+        min-height: 44px;
+    }
+
+    .site-macro-modal.site-macro-import {
+        max-height: 92dvh;
+    }
+
+    .site-tutorial-cabecalho__voltar,
+    .site-editor__voltar {
+        min-height: 44px;
+    }
+}
+
+@media (max-width: 560px) {
+    .site-ficha-publica .kami-btn,
+    .site-ficha-publica__selos .kami-chip,
+    .site-ficha-publica__selos .kami-realtime-chip,
+    .site-tutoriais .kami-btn,
+    .site-macro-clonar-box .kami-btn,
+    .site-macro-acesso__form .kami-btn,
+    .site-sheetview__toggle-edicao {
+        min-height: 44px;
+    }
+
+    .site-fichas__busca .kami-input,
+    .site-macro-editor-dono__renomear .kami-input {
+        min-height: 40px;
+    }
+
+    .site-rodape__reportar {
+        display: flex;
+        width: 100%;
+    }
+
+    .site-rodape__reportar .kami-btn {
+        width: 100%;
+        min-height: 44px;
+        padding-inline: var(--kami-space-6);
+        justify-content: flex-start;
+    }
+
+    .site-rodape__reportar .site-topbar__label-longo {
+        display: inline;
+    }
+
+    .site-rodape__reportar .site-topbar__label-curto {
+        display: none;
+    }
+}
+
+/* --- Padrão dos chips de status no site ----------------------------------- */
+
+/* Chips de status acompanham a altura e a tipografia dos botões pequenos;
+   contextos com botões maiores (ficha pública) sobrescrevem nas regras locais. */
+.kami-chip {
+    min-height: 36px;
+    padding: 0 var(--kami-space-6) 0 var(--kami-space-5);
+    font-family: var(--kami-font-display);
+    font-size: var(--kami-text-xs);
+    font-weight: 500;
+    letter-spacing: 0.14em;
+}
+
+@media (max-width: 560px) {
+    .kami-chip {
+        min-height: 40px;
+    }
+
+    .site-painel-lista__abrir {
+        min-height: 40px;
+    }
+
+    /* O rodapé da execução de macro mantém duas linhas de 44px no celular:
+       a troca entre EXECUTAR NOVAMENTE, CANCELAR EXECUÇÃO e as três ações
+       com alterações não redimensiona o modal nem desloca o conteúdo. */
+    .site-macro-modal--execucao:not(.site-macro-modal--execucao-visitante) .site-macro-modal__acoes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-auto-rows: 44px;
+        align-content: center;
+        min-height: calc(44px * 2 + var(--kami-space-2));
+    }
+
+    .site-macro-modal--execucao:not(.site-macro-modal--execucao-visitante) .site-macro-modal__acoes .kami-btn {
+        grid-column: 1 / -1;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .site-macro-modal--execucao:not(.site-macro-modal--execucao-visitante)
+        .site-macro-modal__acoes:has(> .kami-btn:nth-child(3))
+        .kami-btn:nth-child(2),
+    .site-macro-modal--execucao:not(.site-macro-modal--execucao-visitante)
+        .site-macro-modal__acoes:has(> .kami-btn:nth-child(3))
+        .kami-btn:nth-child(3) {
+        grid-column: auto;
+    }
+}
+
+/* --- Macro mobile: B aprovado (lista primeiro + foco único) ---------------- */
+
+.site-macro-folha {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: calc(var(--kami-z-sticky) + 21);
+    max-height: 88dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+    border: var(--kami-border-accent);
+    border-bottom: 0;
+    background: var(--kami-surface);
+    color: var(--kami-text);
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.site-macro-folha:focus-visible {
+    outline: none;
+    box-shadow:
+        var(--kami-shadow-focus),
+        0 -12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.site-macro-folha__topo {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-folha__identidade {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.site-macro-folha__titulo {
+    margin: 2px 0 0;
+    font-family: var(--kami-font-display);
+    font-size: 20px;
+    line-height: 1.2;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--kami-text);
+    overflow-wrap: anywhere;
+}
+
+.site-macro-folha__corpo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-2);
+    margin-top: var(--kami-space-5);
+    min-width: 0;
+}
+
+.site-macro-folha__acao {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 var(--kami-space-6);
+    border: var(--kami-border);
+    background: var(--kami-surface-2);
+    color: var(--kami-text);
+    font-family: var(--kami-font-display);
+    font-size: var(--kami-text-xs);
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-align: left;
+    cursor: pointer;
+}
+
+.site-macro-folha__acao .kami-icon {
+    flex: none;
+    color: var(--kami-text-muted);
+}
+
+.site-macro-folha__acao:hover:not(:disabled),
+.site-macro-folha__acao:focus-visible {
+    border-color: var(--kami-line-strong);
+    background: var(--kami-surface);
+    outline: none;
+}
+
+.site-macro-folha__acao:focus-visible {
+    box-shadow: var(--kami-shadow-focus);
+}
+
+.site-macro-folha__acao:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.site-macro-folha__acao--perigo {
+    border-color: var(--kami-danger-700);
+    background: var(--kami-danger-950);
+    color: var(--kami-danger-200);
+}
+
+.site-macro-folha__acao--perigo .kami-icon {
+    color: var(--kami-danger-200);
+}
+
+.site-macro-folha__acao--perigo:hover:not(:disabled),
+.site-macro-folha__acao--perigo:focus-visible {
+    border-color: var(--kami-danger-500);
+    background: var(--kami-danger-900);
+}
+
+.site-macro-editor-dono__status-btn,
+.site-macro-editor-dono__mais,
+.site-macro-editor-dono__adicionar-topo,
+.site-macro-editor-dono__sheet-fechar,
+.site-macro-editor-dono__sheet-cancelar,
+.site-macro-editor-dono__compartilhamento-estado,
+.site-macro-editor-dono__fundo,
+.site-macro-editor-dono__acoes-mais {
+    display: none;
+}
+
+.site-macro-editor-dono__compartilhamento-acoes {
+    display: contents;
+}
+
+.site-macro-editor__nome-topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kami-space-3);
+}
+
+.site-macro-editor__nome-contador {
+    display: none;
+    font-family: var(--kami-font-mono, monospace);
+    font-size: 10px;
+    color: var(--kami-text-dim);
+}
+
+.site-macro-modal__limites-curto {
+    display: none;
+}
+
+.site-macro-bloco__corpo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kami-space-3);
+    min-width: 0;
+}
+
+.site-macro-bloco__titulos {
+    flex: 1 1 140px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: default;
+}
+
+.site-macro-bloco__titulos .site-macro-instrucao__titulo {
+    flex: none;
+    width: 100%;
+}
+
+.site-macro-bloco__resumo,
+.site-macro-bloco__acoes-mais,
+.site-macro-receita__barra,
+.site-macro-receita__mobile-feedback,
+.site-macro-receita__faixa-toggle,
+.site-macro-receita__escolher-curto {
+    display: none;
+}
+
+@media (max-width: 720px) {
+    /* /macro do dono */
+    .site-macro-editor-dono__status-chip,
+    .site-macro-editor-dono__excluir {
+        display: none;
+    }
+
+    .site-macro-editor-dono__selos {
+        width: 100%;
+        gap: 6px;
+    }
+
+    .site-macro-editor-dono__selos .kami-btn,
+    .site-macro-editor-dono__selos .site-macro-icone {
+        min-height: 44px;
+    }
+
+    .site-macro-editor-dono__selos .kami-btn {
+        height: 44px;
+        padding-block: 0;
+    }
+
+    .site-macro-editor-dono__status-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 var(--kami-space-6);
+        border: 1px solid var(--kami-warn-600);
+        background: var(--kami-warn-950);
+        color: var(--kami-warn-300);
+        font-family: var(--kami-font-display);
+        font-size: var(--kami-text-xs);
+        font-weight: 500;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        cursor: pointer;
+    }
+
+    .site-macro-editor-dono__status-btn--publico {
+        border-color: var(--kami-line-strong);
+        background: var(--kami-accent-950);
+        color: var(--kami-accent-300);
+    }
+
+    .site-macro-editor-dono__status-dot {
+        width: 8px;
+        height: 8px;
+        flex: none;
+        background: currentColor;
+    }
+
+    .site-macro-editor-dono__mais {
+        display: inline-grid;
+        width: 44px;
+        height: 44px;
+    }
+
+    .site-macro-editor-dono__botoes.kami-panel {
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .site-macro-editor-dono__botoes.kami-panel::after {
+        display: none;
+    }
+
+    .site-macro-editor-dono__botoes > .kami-panel__head {
+        min-height: 44px;
+        padding: 0;
+        border-bottom: 0;
+        background: transparent;
+        gap: 8px;
+    }
+
+    .site-macro-editor-dono__botoes > .kami-panel__head .kami-panel__code {
+        order: 2;
+        margin-left: 0;
+    }
+
+    .site-macro-editor-dono__botoes > .kami-panel__head .kami-panel__label {
+        order: 1;
+    }
+
+    .site-macro-editor-dono__botoes > .kami-panel__body {
+        padding: 8px 0 0;
+    }
+
+    .site-macro-editor-dono__adicionar-topo {
+        order: 3;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px;
+        margin-left: auto;
+        padding: 0 var(--kami-space-6);
+        border: 1px solid var(--kami-accent);
+        background: var(--kami-accent-950);
+        color: var(--kami-accent-300);
+        font-family: var(--kami-font-display);
+        font-size: var(--kami-text-xs);
+        font-weight: 500;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        cursor: pointer;
+    }
+
+    .site-macro-editor-dono__adicionar-topo:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .site-macro-editor-dono__adicionar {
+        display: none;
+    }
+
+    .site-macro-editor-dono__linha {
+        gap: 8px;
+        padding: 10px var(--kami-space-6);
+    }
+
+    .site-macro-editor-dono__acoes {
+        width: 100%;
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+
+    .site-macro-editor-dono__acoes .kami-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 44px;
+    }
+
+    .site-macro-editor-dono__acoes .site-macro-editor-dono__acao-secundaria {
+        display: none;
+    }
+
+    .site-macro-editor-dono__acoes-mais {
+        display: inline-grid;
+        width: 44px;
+        height: 44px;
+    }
+
+    /* Compartilhamento em sheet */
+    .site-macro-editor-dono__compartilhamento {
+        display: none;
+    }
+
+    .site-macro-editor-dono__fundo {
+        display: block;
+    }
+
+    .site-macro-editor-dono__compartilhamento--aberta {
+        display: flex;
+        flex-direction: column;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: calc(var(--kami-z-sticky) + 21);
+        max-height: 88dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: env(safe-area-inset-bottom);
+        border: var(--kami-border-accent);
+        border-bottom: 0;
+        background: var(--kami-surface);
+        box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .site-macro-editor-dono__compartilhamento--aberta::after {
+        display: none;
+    }
+
+    .site-macro-editor-dono__compartilhamento--aberta .kami-panel__head {
+        min-height: 56px;
+        padding: 12px 64px 12px 16px;
+        background: transparent;
+        gap: 10px;
+    }
+
+    .site-macro-editor-dono__compartilhamento--aberta .kami-panel__code {
+        display: none;
+    }
+
+    .site-macro-editor-dono__compartilhamento--aberta .kami-panel__body {
+        padding: 14px 16px 16px;
+    }
+
+    .site-macro-editor-dono__compartilhamento--aberta .site-macro-compartilhamento {
+        gap: 12px;
+    }
+
+    .site-macro-editor-dono__compartilhamento--aberta .site-macro-compartilhamento__toggle {
+        min-height: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--kami-line);
+        background: var(--kami-surface-2);
+    }
+
+    .site-macro-editor-dono__compartilhamento--aberta .site-macro-compartilhamento__toggle input {
+        width: 20px;
+        height: 20px;
+    }
+
+    .site-macro-editor-dono__sheet-fechar {
+        display: inline-grid;
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 44px;
+        height: 44px;
+        z-index: 1;
+    }
+
+    .site-macro-editor-dono__compartilhamento-estado {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .site-macro-editor-dono__estado-selo {
+        display: inline-flex;
+        align-items: center;
+        min-height: 26px;
+        padding: 0 10px;
+        border: 1px solid var(--kami-warn-600);
+        background: var(--kami-warn-950);
+        color: var(--kami-warn-300);
+        font-family: var(--kami-font-display);
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        flex: none;
+    }
+
+    .site-macro-editor-dono__estado-selo--publico {
+        border-color: var(--kami-line-strong);
+        background: var(--kami-accent-950);
+        color: var(--kami-accent-300);
+    }
+
+    .site-macro-editor-dono__estado-texto {
+        font-family: var(--kami-font-mono, monospace);
+        font-size: 10px;
+        line-height: 1.4;
+        color: var(--kami-text-muted);
+        overflow-wrap: anywhere;
+    }
+
+    .site-macro-editor-dono__compartilhamento-acoes {
+        display: flex;
+        gap: 8px;
+    }
+
+    .site-macro-editor-dono__compartilhamento-acoes .kami-btn {
+        flex: 1 1 0;
+        min-height: 44px;
+    }
+
+    .site-macro-editor-dono__sheet-cancelar {
+        display: inline-flex;
+    }
+
+    /* Editor de botão no celular */
+    .site-macro-modal--editor .site-macro-modal__topo {
+        min-height: 64px;
+        padding-block: 8px;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__topo .site-eyebrow {
+        font-size: 9px;
+        letter-spacing: 0.12em;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__titulo {
+        font-size: 20px;
+        line-height: 1.1;
+    }
+
+    .site-macro-modal--editor .site-macro-editor__corpo {
+        gap: 10px;
+        padding-block: 10px 12px;
+    }
+
+    .site-macro-editor__nome-topo {
+        width: 100%;
+    }
+
+    .site-macro-editor__nome-contador {
+        display: inline;
+    }
+
+    .site-macro-editor__nome > .kami-field__hint {
+        display: none;
+    }
+
+    .site-macro-modal--editor .site-macro-abas {
+        flex-wrap: nowrap;
+        gap: 4px;
+    }
+
+    .site-macro-modal--editor .site-macro-abas__aba {
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 44px;
+        padding: 0 4px;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-align: center;
+    }
+
+    .site-macro-modal__limites-completo {
+        display: none;
+    }
+
+    .site-macro-modal__limites-curto {
+        display: inline;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__limites {
+        font-size: 10px;
+        letter-spacing: 0.02em;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__rodape {
+        gap: 6px;
+        padding-top: 8px;
+        padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    }
+
+    .site-macro-modal--editor .site-macro-modal__rodape .site-macro-modal__acoes {
+        flex-direction: row;
+        flex-wrap: nowrap;
+    }
+
+    .site-macro-modal--editor .site-macro-modal__rodape .site-macro-modal__acoes .kami-btn {
+        flex: 1 1 0;
+        min-height: 44px;
+    }
+
+    /* Editor visual: barra local, pilha recolhida e foco único */
+    .site-macro-blocos.site-macro-receita:not(.site-macro-blocos--aninhado) {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        width: 100%;
+        gap: 8px;
+    }
+
+    .site-macro-receita__barra {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .site-macro-receita__barra-info {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .site-macro-receita__barra .site-macro-pilha__titulo {
+        font-size: 10px;
+        line-height: 1.35;
+        letter-spacing: 0.06em;
+        color: var(--kami-accent-300);
+    }
+
+    .site-macro-receita__barra-dica {
+        margin: 2px 0 0;
+        font-family: var(--kami-font-mono, monospace);
+        font-size: 9px;
+        line-height: 1.35;
+        color: var(--kami-text-dim);
+    }
+
+    .site-macro-receita__testar-mobile {
+        flex: none;
+        min-height: 44px;
+        padding-inline: 14px;
+    }
+
+    .site-macro-receita__mobile-feedback {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 190px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding: 10px 12px;
+        border: 1px solid var(--kami-line-strong);
+        background: var(--kami-surface-2);
+    }
+
+    .site-macro-receita__mobile-feedback .site-macro-receita__teste {
+        padding-top: 0;
+        border-top: 0;
+    }
+
+    .site-macro-modal--editor .site-macro-receita__resumo,
+    .site-macro-modal--editor .site-macro-pilha__cabecalho {
+        display: none;
+    }
+
+    .site-macro-receita__resumo-mobile {
+        display: flex;
+        flex-direction: column;
+        gap: var(--kami-space-3);
+        width: 100%;
+        min-width: 0;
+        padding: var(--kami-space-4);
+        border: var(--kami-border-accent);
+        background: var(--kami-surface-2);
+    }
+
+    .site-macro-pilha {
+        width: 100%;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .site-macro-receita__coluna {
+        width: 100%;
+        min-width: 0;
+        align-self: stretch;
+    }
+
+    .site-macro-bloco {
+        padding: 0;
+        gap: 0;
+        border-left-width: 4px;
+    }
+
+    .site-macro-bloco__topo {
+        padding: 10px var(--kami-space-6);
+        min-height: 64px;
+        border-bottom: 0;
+        gap: 6px;
+        flex-wrap: nowrap;
+        align-items: center;
+    }
+
+    .site-macro-bloco--aberta .site-macro-bloco__topo {
+        border-bottom: 1px solid var(--kami-line-soft);
+        padding-bottom: 10px;
+    }
+
+    .site-macro-bloco__alca {
+        display: none;
+    }
+
+    .site-macro-instrucao__numero {
+        width: 26px;
+        height: 26px;
+        font-size: 12px;
+    }
+
+    .site-macro-bloco__titulos {
+        flex: 1 1 0;
+        cursor: pointer;
+    }
+
+    .site-macro-instrucao__titulo {
+        flex: none;
+        width: 100%;
+        font-size: 14px;
+        line-height: 1.25;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+
+    .site-macro-bloco__resumo {
+        display: block;
+        max-width: 100%;
+        font-family: var(--kami-font-mono, monospace);
+        font-size: 9px;
+        line-height: 1.35;
+        color: var(--kami-text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .site-macro-bloco__acoes {
+        margin-left: 0;
+        flex: none;
+    }
+
+    .site-macro-bloco__acoes .site-macro-bloco__acao {
+        display: none;
+    }
+
+    .site-macro-bloco__acoes .site-macro-bloco__acoes-mais {
+        display: inline-grid;
+        border-color: transparent;
+        background: transparent;
+    }
+
+    .site-macro-bloco__acoes .site-macro-bloco__acoes-mais:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--kami-accent-soft);
+    }
+
+    .site-macro-bloco__corpo {
+        padding: 10px var(--kami-space-6) 12px;
+        gap: 8px;
+    }
+
+    .site-macro-bloco:not(.site-macro-bloco--aberta) .site-macro-bloco__corpo {
+        display: none;
+    }
+
+    .site-macro-instrucao__erro {
+        min-height: 44px;
+    }
+
+    .site-macro-receita__faixas {
+        padding: 8px;
+        gap: 6px;
+        border-left-width: 2px;
+    }
+
+    .site-macro-receita__faixa {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+
+    .site-macro-receita__faixa > .site-macro-receita__faixa-rotulo {
+        display: none;
+    }
+
+    .site-macro-receita__faixa-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        min-height: 44px;
+        padding: 0 10px;
+        border: 1px solid var(--kami-line);
+        background: var(--kami-surface-2);
+        color: var(--kami-text);
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .site-macro-receita__faixa--aberta > .site-macro-receita__faixa-toggle {
+        border-color: var(--kami-line-strong);
+    }
+
+    .site-macro-receita__faixa-toggle .site-macro-receita__faixa-rotulo {
+        margin: 0;
+        padding: 2px 6px;
+        font-size: 10px;
+    }
+
+    .site-macro-receita__faixa-resumo {
+        flex: 1 1 auto;
+        font-family: var(--kami-font-mono, monospace);
+        font-size: 10px;
+        color: var(--kami-text-muted);
+    }
+
+    .site-macro-receita__faixa-toggle .kami-icon {
+        flex: none;
+        color: var(--kami-text-muted);
+    }
+
+    .site-macro-receita__faixa:not(.site-macro-receita__faixa--aberta) > .site-macro-blocos--aninhado {
+        display: none;
+    }
+
+    .site-macro-receita__faixa > .site-macro-blocos--aninhado {
+        margin-top: 8px;
+    }
+
+    .site-macro-bloco__adicionar-senao {
+        width: 100%;
+        min-height: 44px;
+        justify-content: center;
+    }
+
+    .site-macro-blocos--aninhado .site-macro-bloco {
+        padding: 0;
+        border: 1px solid var(--kami-line);
+        background: var(--kami-surface);
+    }
+
+    .site-macro-blocos--aninhado .site-macro-bloco + .site-macro-bloco {
+        margin-top: 8px;
+    }
+
+    .site-macro-blocos--aninhado .site-macro-instrucao__cabecalho {
+        margin-inline: 0;
+        padding: 10px var(--kami-space-6);
+        flex-wrap: nowrap;
+        border-bottom: 0;
+    }
+
+    .site-macro-blocos--aninhado .site-macro-instrucao__titulo {
+        flex: 1 1 auto;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+
+    .site-macro-blocos--aninhado .site-macro-bloco__acoes {
+        margin-left: 0;
+    }
+
+    .site-macro-blocos--aninhado .site-macro-bloco__alca {
+        display: none;
+    }
+
+    .site-macro-receita__adicionar {
+        margin-top: 0;
+    }
+
+    .site-macro-receita__escolher {
+        min-height: 44px;
+        border: 1px dashed var(--kami-line-strong);
+        color: var(--kami-accent-300);
+        font-size: 11px;
+    }
+
+    .site-macro-receita__escolher-longo {
+        display: none;
+    }
+
+    .site-macro-receita__escolher-curto {
+        display: inline;
+    }
+
+    .site-macro-receita__painel {
+        gap: 8px;
+        padding: 10px;
+    }
+
+    .site-macro-receita__acao {
+        min-height: 44px;
+        font-size: 13px;
+    }
+
+    .site-macro-receita__toggle {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .site-macro-bloco__frase {
+        font-size: 14px;
+        gap: 6px;
+    }
+
+    .site-macro-bloco__frase > .site-macro-bloco__texto {
+        display: none;
+    }
+
+    .site-macro-bloco--tipo-result .site-macro-bloco__fluxo {
+        display: none;
+    }
+
+    .site-macro-bloco--tipo-set_var .site-macro-bloco__frase > .kami-input {
+        width: 94px;
+    }
+
+    .site-macro-bloco--tipo-set_var .site-macro-bloco__frase .site-macro-valor__preset {
+        width: 140px;
+    }
+
+    .site-macro-bloco--tipo-if .site-macro-bloco__frase > .site-macro-valor--compacto > span[aria-hidden='true'] {
+        display: none;
+    }
+
+    .site-macro-bloco--tipo-if .site-macro-bloco__frase .site-macro-valor__var {
+        width: 96px;
+    }
+
+    .site-macro-bloco--tipo-if .site-macro-bloco__frase .site-macro-valor__op {
+        width: 72px;
+        min-width: 72px;
+    }
+
+    .site-macro-bloco--tipo-if .site-macro-bloco__frase .site-macro-valor__num {
+        width: 70px;
+    }
+
+    .site-macro-bloco--tipo-if .site-macro-bloco__frase .site-macro-valor__avancado {
+        padding-inline: 8px;
+    }
+
+    .site-macro-bloco--tipo-repeat .site-macro-bloco__frase .site-macro-valor__preset {
+        width: 104px;
+        min-width: 104px;
+    }
+
+    .site-macro-bloco--tipo-repeat .site-macro-bloco__frase .site-macro-valor__num {
+        width: 62px;
+    }
+
+    .site-macro-bloco--tipo-repeat_while
+        .site-macro-bloco__frase
+        > .site-macro-valor--compacto
+        > span[aria-hidden='true'] {
+        display: none;
+    }
+
+    .site-macro-bloco--tipo-repeat_while .site-macro-bloco__frase .site-macro-valor__var {
+        width: 96px;
+    }
+
+    .site-macro-bloco--tipo-repeat_while .site-macro-bloco__frase .site-macro-valor__op {
+        width: 64px;
+        min-width: 64px;
+    }
+
+    .site-macro-bloco--tipo-repeat_while .site-macro-bloco__frase .site-macro-valor__num {
+        width: 62px;
+    }
+
+    .site-macro-bloco--tipo-repeat_while .site-macro-bloco__frase .site-macro-valor__avancado {
+        padding-inline: 8px;
+    }
+
+    .site-macro-bloco,
+    .site-macro-receita__painel,
+    .site-macro-receita__faixa-toggle {
+        scroll-margin-top: 8px;
+    }
+
+    .site-macro-bloco__adicionar {
+        flex-wrap: nowrap;
+        margin-top: 0;
+    }
+
+    .site-macro-bloco__adicionar label {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
 }

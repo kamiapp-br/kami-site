@@ -115,7 +115,7 @@ export default defineNuxtComponent({
                     code: '04',
                     label: 'MACROS',
                     value: formatNumber(this.panel.summary.macros),
-                    sub: 'em desenvolvimento',
+                    sub: 'documentos do site',
                     href: '/macros',
                     icon: 'terminal'
                 }
@@ -277,6 +277,12 @@ export default defineNuxtComponent({
                         Bem-vindo de volta, {{ displayName }}. Acompanhe suas fichas, o que está ao vivo e os próximos
                         passos do Kami.
                     </p>
+                    <p class="site-painel__nota">
+                        <KamiTutorialLink
+                            to="/tutoriais/sua-conta"
+                            label="VEJA O TUTORIAL DA SUA CONTA"
+                        />
+                    </p>
                 </div>
 
                 <div class="site-painel-hero__acoes">
@@ -372,10 +378,7 @@ export default defineNuxtComponent({
                                         LEGADA
                                     </KamiChip>
                                 </div>
-                                <span class="site-painel-lista__abrir">
-                                    ABRIR
-                                    <span aria-hidden="true">→</span>
-                                </span>
+                                <span class="site-painel-lista__abrir">ABRIR</span>
                             </NuxtLink>
                         </li>
                     </ul>

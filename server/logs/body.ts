@@ -19,6 +19,11 @@ const BODY_CAPTURE_DENY = new Set([
     '/api/internal/discord/claim',
     '/api/suporte/reportar'
 ]);
+const BODY_CAPTURE_DENY_PREFIXES = ['/api/macros', '/api/macro', '/api/ficha', '/api/fichas'];
+
+function isDeniedPrefix(normalized: string): boolean {
+    return BODY_CAPTURE_DENY_PREFIXES.some(prefix => normalized === prefix || normalized.startsWith(`${prefix}/`));
+}
 
 export interface CapturedBody {
     value?: unknown;
@@ -40,7 +45,11 @@ export function shouldCaptureHttpPayloads(route: string): boolean {
         return false;
     }
 
-    return !BODY_CAPTURE_DENY.has(normalized);
+    if (BODY_CAPTURE_DENY.has(normalized) || isDeniedPrefix(normalized)) {
+        return false;
+    }
+
+    return true;
 }
 
 function truncateText(text: string, maxBytes: number): string {

@@ -72,17 +72,75 @@ test('a CSP não gera violações nas páginas públicas', async ({ page }) => {
     expect(csp).toContain("frame-ancestors 'none'");
 });
 
-test('o roadmap apresenta macros e campanhas', async ({ page }) => {
+test('a seção de recursos tem card de macros e a badge MACRO no card de fichas', async ({ page }) => {
+    await page.goto('/');
+
+    const resources = page.locator('#recursos');
+
+    await expect(resources.locator('.site-recurso')).toHaveCount(4);
+    await expect(resources.locator('.site-recurso__rotulo')).toHaveText([
+        'FICHAS',
+        'MACROS',
+        'DADOS NO DISCORD',
+        'FICHA AO VIVO'
+    ]);
+
+    const sheetCard = resources.locator('.site-recurso').filter({ hasText: 'Monte a ficha que o seu sistema pede.' });
+
+    await expect(sheetCard.locator('.site-recurso__detalhes li')).toContainText([
+        'TEXTO',
+        'NÚMERO',
+        'IMAGEM',
+        'LISTA',
+        'BARRA',
+        'STATUS',
+        'TABELA',
+        'MACRO'
+    ]);
+
+    const macroCard = resources.locator('.site-recurso').filter({ hasText: 'Guarde as jogadas em botões prontos.' });
+
+    await expect(macroCard.locator('.site-recurso__rotulo')).toHaveText('MACROS');
+    await expect(macroCard.locator('.site-recurso__detalhes li')).toContainText([
+        'FÓRMULA',
+        'BLOCOS',
+        'CÓDIGO JSON',
+        'LINK PÚBLICO'
+    ]);
+});
+
+test('o roadmap apresenta só campanhas e a seção de macros apresenta o recurso', async ({ page }) => {
     await page.goto('/');
 
     const roadmap = page.locator('.site-roadmap');
 
     await expect(roadmap).toContainText('PRÓXIMAS ATUALIZAÇÕES');
-    await expect(roadmap.locator('.site-roadmap__item')).toHaveCount(2);
-    await expect(roadmap.getByRole('heading', { level: 3, name: 'MACROS' })).toBeVisible();
+    await expect(roadmap.locator('.site-roadmap__item')).toHaveCount(1);
+    await expect(roadmap.getByRole('heading', { level: 3, name: 'MACROS' })).toHaveCount(0);
     await expect(roadmap.getByRole('heading', { level: 3, name: 'CAMPANHAS' })).toBeVisible();
-    await expect(roadmap.locator('.site-roadmap__status--active')).toHaveText('EM DESENVOLVIMENTO');
     await expect(roadmap.locator('.site-roadmap__status--planned')).toHaveText('PLANEJADO');
+    await expect(roadmap.locator('.site-roadmap__status--active')).toHaveCount(0);
+
+    const macros = page.locator('#macros');
+
+    await expect(macros).toBeVisible();
+    await expect(
+        macros.getByRole('heading', { level: 2, name: 'As jogadas que se repetem, a um clique.' })
+    ).toBeVisible();
+    await expect(macros.locator('.site-macro-demo')).toContainText('Bola de fogo');
+    await expect(macros.locator('.site-macro-demo__botao')).toHaveCount(3);
+    await expect(macros.getByRole('link', { name: 'CRIAR MEU MACRO', exact: true })).toHaveAttribute(
+        'href',
+        '/entrar?redirecionar=%2Fmacros'
+    );
+    await expect(macros.getByRole('link', { name: 'VER O TUTORIAL', exact: true })).toHaveAttribute(
+        'href',
+        '/tutoriais/seu-primeiro-macro'
+    );
+    await expect(page.locator('.site-topbar__nav').getByRole('link', { name: 'MACROS', exact: true })).toHaveAttribute(
+        'href',
+        '/#macros'
+    );
 });
 
 test('a prévia da mesa usa a captura do Discord', async ({ page }) => {
@@ -283,7 +341,30 @@ test('a ficha de amostra reflete o modelo novo', async ({ page }) => {
     await expect(notes.locator('.site-sheetview__secao-nome')).toHaveText('Anotações');
     await expect(notes.locator('.site-sheetview__descricao')).toContainText('A porta só abre com a marcação certa.');
 
-    await expect(sheet.locator('.site-ficha__rodape')).toContainText('STATUS · TABELA');
+    const macro = sheet.locator('.site-sheetview__secao--macro');
+
+    await expect(macro.locator('.site-sheetview__secao-nome')).toHaveText('Magias');
+    await expect(macro.locator('.site-macro-botao')).toHaveCount(3);
+    await expect(macro.locator('.site-macro-botao__nome')).toHaveText(['Bola de fogo', 'Acerto', 'Metade do dano']);
+    await expect(macro.getByRole('button', { name: 'EXECUTAR', exact: true })).toHaveCount(3);
+    await expect(sheet.locator('.site-ficha__rodape')).toContainText('STATUS · TABELA · MACRO');
+});
+
+test('o macro da ficha de amostra executa localmente no navegador', async ({ page }) => {
+    await page.goto('/');
+
+    const macro = page.locator('#ficha .site-sheetview__secao--macro');
+
+    await macro.getByRole('button', { name: 'EXECUTAR', exact: true }).first().click();
+
+    const dialog = page.locator('.site-macro-modal--execucao');
+
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.site-macro-modal__sub')).toContainText('Macro Magias de Lyra');
+    await expect(dialog.locator('.site-macro-execucao__resultado-valor')).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.locator('.site-macro-execucao__status-titulo')).toHaveText('CONCLUÍDO');
+    await dialog.getByRole('button', { name: 'FECHAR', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
 });
 
 test('as páginas jurídicas em PT-BR e EN-US respondem', async ({ page }) => {
@@ -333,12 +414,6 @@ test('os redirects de compatibilidade apontam para o destino certo', async ({ re
     const support = await request.get('/suporte', { maxRedirects: 0 });
     expect(support.status()).toBe(302);
     expect(support.headers()['location']).toContain('discord');
-
-    const tutorials = await request.get('/tutoriais', { maxRedirects: 0 });
-    expect(tutorials.status()).toBe(302);
-
-    const tutorial = await request.get('/tutoriais/primeiros-passos', { maxRedirects: 0 });
-    expect(tutorial.status()).toBe(302);
 });
 
 test('robots.txt e sitemap.xml estão publicados', async ({ request }) => {
@@ -347,11 +422,15 @@ test('robots.txt e sitemap.xml estão publicados', async ({ request }) => {
     expect(robots.status()).toBe(200);
     expect(await robots.text()).toContain('Sitemap:');
     expect(await robots.text()).toContain('Disallow: /ficha');
+    expect(await robots.text()).not.toContain('Disallow: /tutoriais');
 
     const sitemap = await request.get('/sitemap.xml');
 
     expect(sitemap.status()).toBe(200);
-    expect(await sitemap.text()).toContain('/termos');
+    const sitemapText = await sitemap.text();
+    expect(sitemapText).toContain('/termos');
+    expect(sitemapText).toContain('/tutoriais');
+    expect(sitemapText).toContain('/tutoriais/seu-primeiro-macro');
 });
 
 test('o health responde 200 sem banco', async ({ request }) => {

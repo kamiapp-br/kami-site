@@ -3,14 +3,27 @@ import { defineNuxtComponent, useHead, useRoute } from '#app';
 
 const allowedRedirects = ['/painel', '/fichas', '/ao-vivo', '/macros', '/configuracoes'];
 
+// Página de macro (pública ou do dono): exatamente userId e macroName, com
+// query/hash internos opcionais (ex.: ?id=). Sem segmento vazio, sem `//`,
+// sem esquema: o caminho continua interno e o fallback segue sendo /painel.
+const macroRedirectPattern = /^\/macro\/[^/?#]+\/[^/?#]+(?:[?#].*)?$/;
+const controlCharacters = /[\u0000-\u001F\u007F]/;
+
 function sanitizeRedirect(value: unknown): string {
-    if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+    if (
+        typeof value !== 'string' ||
+        !value.startsWith('/') ||
+        value.startsWith('//') ||
+        value.includes('\\') ||
+        controlCharacters.test(value)
+    ) {
         return '/painel';
     }
 
-    const allowed = allowedRedirects.some(
-        prefix => value === prefix || value.startsWith(`${prefix}/`) || value.startsWith(`${prefix}?`)
-    );
+    const allowed =
+        allowedRedirects.some(
+            prefix => value === prefix || value.startsWith(`${prefix}/`) || value.startsWith(`${prefix}?`)
+        ) || macroRedirectPattern.test(value);
 
     return allowed ? value : '/painel';
 }
@@ -59,6 +72,12 @@ export default defineNuxtComponent({
             }
 
             this.errorMessage = '';
+
+            if (!this.email.trim() || !this.password) {
+                this.errorMessage = 'Informe o e-mail e a senha.';
+                return;
+            }
+
             this.isSubmitting = true;
 
             try {

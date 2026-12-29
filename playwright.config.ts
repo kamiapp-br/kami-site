@@ -2,6 +2,21 @@ import { defineConfig } from '@playwright/test';
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000';
 
+function testServerEnv(): Record<string, string> {
+    const env: Record<string, string> = {};
+
+    for (const [key, value] of Object.entries(process.env)) {
+        if (value !== undefined) {
+            env[key] = value;
+        }
+    }
+
+    // O E2E local dispara centenas de requisições de 127.0.0.1 em sequência;
+    // o abuse guard fica ativo apenas fora do servidor de teste iniciado aqui.
+    env.ABUSE_GUARD_ENABLED = 'false';
+    return env;
+}
+
 export default defineConfig({
     testDir: './tests/e2e',
     fullyParallel: true,
@@ -35,6 +50,7 @@ export default defineConfig({
         : {
               command: 'npm run dev',
               url: 'http://127.0.0.1:3000/api/health',
+              env: testServerEnv(),
               reuseExistingServer: !process.env.CI,
               timeout: 120000
           }

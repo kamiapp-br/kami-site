@@ -1,5 +1,10 @@
-export type SheetAttributeType = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-export type SheetSectionType = 0 | 1 | 2 | 3 | 4 | 5;
+export type SheetAttributeType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type SheetSectionType = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Valor do atributo `type: 7` (referência a um documento Macro do próprio dono). */
+export interface SheetMacroRefValue {
+    macroId: number;
+}
 
 export interface SheetStatusItem {
     id: string;
@@ -60,7 +65,7 @@ export interface SheetListValue {
 export interface SheetAttribute {
     name: string;
     type: SheetAttributeType;
-    value: string | SheetListValue | SheetBarValue | SheetStatusValue | SheetTableValue;
+    value: string | SheetListValue | SheetBarValue | SheetStatusValue | SheetTableValue | SheetMacroRefValue;
     position: number;
 }
 
@@ -127,6 +132,34 @@ export interface SheetDetail {
     layout: SheetLayout | null;
     /** Nome público de quem criou; presente apenas na visão pública. */
     creatorName?: string;
+    /** Documentos Macro resolvidos das seções Macro presentes na ficha. */
+    macros?: SheetMacroBinding[];
+}
+
+/** Documento Macro pronto para render na seção (ou estado `missing`/`protected`). */
+export interface SheetMacroBinding {
+    /** Id referenciado no atributo tipo 7. */
+    macroId: number;
+    /**
+     * Presente quando o documento existe e pertence ao dono da ficha. Na
+     * projeção pública, `document` só acompanha quando o macro é público e
+     * acessível (sem senha ou com cookie válido).
+     */
+    macro?: {
+        id: number;
+        name: string;
+        isPublic: boolean;
+        hasPassword: boolean;
+        document?: import('./macro').MacroDocument;
+        updatedAt: string;
+    };
+    /** `true` quando o documento não existe mais. */
+    missing: boolean;
+    /**
+     * `true` na projeção pública quando o macro existe, mas é privado ou exige
+     * senha sem cookie de acesso válido; a seção aparece indisponível.
+     */
+    protected?: boolean;
 }
 
 export interface SheetQuota {

@@ -12,6 +12,7 @@ import type {
     SheetLayoutColumns,
     SheetLayoutSection,
     SheetListValue,
+    SheetMacroBinding,
     SheetSection,
     SheetSectionType,
     SheetStatusItem,
@@ -19,6 +20,17 @@ import type {
     SheetTableValue
 } from '~~/shared/types/sheet';
 import type { SheetRealtimeEvent } from '~~/shared/types/realtime';
+import type {
+    MacroButton,
+    MacroDetail,
+    MacroDocument,
+    MacroExecutionResult,
+    MacroExecutionStatus,
+    MacroQuota,
+    MacroTraceEntry
+} from '~~/shared/types/macro';
+import { MACRO_REALTIME_TRACE_CHUNK_MAX, MACRO_TRACE_MAX } from '~~/shared/constants/macro';
+import { macroButtonMode } from '~~/shared/macros/program';
 import { formatDateTime } from '~~/shared/utils/formatting';
 import { SHEET_DESCRIPTION_MAX_LENGTH, SHEET_TEXT_MAX_LENGTH } from '~~/shared/constants/sheet';
 import { errorStatus, serverErrorCode, serverErrorMessage } from '~~/shared/utils/http-error';
@@ -26,12 +38,19 @@ import { sheetPath } from '~~/shared/utils/sheet-url';
 import { notify } from '~/utils/notify';
 import {
     connectRealtime,
+    getRealtimeSocket,
+    onMacroExecutionEvents,
+    publishMacroExecutionFinish,
+    publishMacroExecutionStart,
+    publishMacroExecutionSteps,
     subscribePublicSheet,
     subscribeSheet,
     unsubscribePublicSheet,
     unsubscribeSheet,
     type RealtimeSocket
 } from '~/utils/realtime';
+import { historyEntryFromResult, recordMacroHistory } from '~/utils/macro-history';
+import { runMacroExecution, type MacroExecutionHandle } from '~/utils/macro-execution';
 import {
     clampAttributeRows,
     clampAttributeSpan,
@@ -57,6 +76,13 @@ type EditorDialog = 'settings' | 'bar';
 interface NormalizedDraft {
     name: string;
     sections: SheetSection[];
+}
+
+interface MacroExecutePayload {
+    sectionName: string;
+    macroId: number;
+    macroName: string;
+    button: MacroButton;
 }
 
 interface DraftSectionHeader {
@@ -91,7 +117,8 @@ const attributeTypeLabels: Record<SheetAttributeType, string> = {
     3: 'LISTA',
     4: 'BARRA',
     5: 'STATUS',
-    6: 'TABELA'
+    6: 'TABELA',
+    7: 'MACRO'
 };
 
 /** Sugestões fixas de cor para barras; o color picker aceita qualquer hex. */
@@ -353,6 +380,10 @@ function defaultAttributeValue(type: SheetAttributeType): SheetAttribute['value'
         return { actual: 0, max: 10, min: 0, step: 1 };
     }
 
+    if (type === 7) {
+        return { macroId: 0 };
+    }
+
     return '';
 }
 
@@ -367,7 +398,10 @@ function normalizeDraft(name: string, sections: SheetSection[]): NormalizedDraft
                 name: attribute.name.trim(),
                 type: attribute.type,
                 position: attributeIndex,
-                value: attribute.value
+                value:
+                    attribute.type === 7 && attribute.value && typeof attribute.value === 'object'
+                        ? { macroId: (attribute.value as { macroId: number }).macroId }
+                        : attribute.value
             }))
         }))
     };
@@ -524,6 +558,16 @@ function validateAttributeValue(attribute: SheetAttribute, allowEmpty = false): 
         return null;
     }
 
+    if (attribute.type === 7) {
+        const macroId = value && typeof value === 'object' ? (value as { macroId?: unknown }).macroId : null;
+
+        if (typeof macroId !== 'number' || !Number.isInteger(macroId) || macroId <= 0) {
+            return 'escolha um documento Macro para a seção.';
+        }
+
+        return null;
+    }
+
     const bar = value as SheetBarValue;
 
     if (
@@ -622,6 +666,24 @@ function validateDraft(name: string, sections: SheetSection[]): string | null {
             continue;
         }
 
+        if (section.type === 6) {
+            const [macroRef] = section.attributes;
+
+            if (
+                section.attributes.length !== 1 ||
+                !macroRef ||
+                macroRef.type !== 7 ||
+                !macroRef.value ||
+                typeof macroRef.value !== 'object' ||
+                !Number.isInteger((macroRef.value as { macroId?: unknown }).macroId) ||
+                (macroRef.value as { macroId: number }).macroId <= 0
+            ) {
+                return `Seção “${sectionName}”: Escolha um documento Macro para a seção.`;
+            }
+
+            continue;
+        }
+
         if (section.type === 3 || section.type === 5) {
             const expected = section.type === 3 ? 5 : 6;
 
@@ -645,6 +707,10 @@ function validateDraft(name: string, sections: SheetSection[]): string | null {
 
             if (!attributeName || attributeName.length > 32) {
                 return 'Cada atributo precisa de um nome de 1 a 32 caracteres.';
+            }
+
+            if (attribute.type === 7) {
+                return `Atributo “${attributeName}”: um atributo Macro só pode ficar em uma seção Macro.`;
             }
 
             const valueError = validateAttributeValue(attribute, section.type === 2);
@@ -802,7 +868,42 @@ export default defineNuxtComponent({
             showDeleteConfirm: false,
             conflict: false,
             liveBlocked: false,
-            brokenImages: [] as string[]
+            brokenImages: [] as string[],
+            macroBindings: [] as SheetMacroBinding[],
+            macroQuota: null as MacroQuota | null,
+            macroImportOpen: false,
+            macroImportSectionName: '',
+            macroImportSectionIndex: 0,
+            macroExecutionOpen: false,
+            macroExecutionStatus: 'running' as MacroExecutionStatus,
+            macroExecutionButton: null as MacroButton | null,
+            macroExecutionMacroName: '',
+            macroExecutionResult: null as MacroExecutionResult | null,
+            macroExecutionBusy: false,
+            macroExecutionHandle: null as MacroExecutionHandle | null,
+            macroExecutionContext: null as {
+                executionId: string;
+                sectionName: string;
+                macroId: number;
+                macroName: string;
+                buttonId: string;
+                buttonName: string;
+                mode: 'draft' | 'reading';
+            } | null,
+            ownMacroExecutionId: '',
+            executingMacroButtonId: null as string | null,
+            macroExecutionRerunning: false,
+            visitorMacroExecutionOpen: false,
+            visitorMacroExecutionStatus: 'running' as MacroExecutionStatus,
+            visitorMacroExecutionButton: null as MacroButton | null,
+            visitorMacroExecutionMacroName: '',
+            visitorMacroExecutionResult: null as MacroExecutionResult | null,
+            visitorMacroExecutionId: '',
+            visitorMacroTrace: [] as MacroTraceEntry[],
+            visitorMacroExecutionFrozen: false,
+            visitorMacroPendingTrace: [] as MacroTraceEntry[],
+            visitorMacroExecutionTimer: null as ReturnType<typeof setTimeout> | null,
+            macroExecutionCleanup: null as (() => void) | null
         };
     },
     computed: {
@@ -834,6 +935,31 @@ export default defineNuxtComponent({
         },
         previewLayout(): SheetLayout | null {
             return serializeLayout(this.layout, this.sections);
+        },
+        macroBindingMap(): Record<number, SheetMacroBinding> {
+            const map: Record<number, SheetMacroBinding> = {};
+
+            for (const binding of this.macroBindings) {
+                map[binding.macroId] = binding;
+            }
+
+            return map;
+        },
+        activeMacroRefId(): number {
+            return this.activeSection ? this.macroRefIdOf(this.activeSection) : 0;
+        },
+        activeMacroBinding(): SheetMacroBinding | undefined {
+            return this.activeMacroRefId > 0 ? this.macroBindingMap[this.activeMacroRefId] : undefined;
+        },
+        activeMacroMissing(): boolean {
+            if (!this.activeSection || this.activeSection.type !== 6) {
+                return false;
+            }
+
+            return this.activeMacroRefId <= 0 || !this.activeMacroBinding?.macro || this.activeMacroBinding.missing;
+        },
+        activeMacroDocument(): MacroDocument {
+            return this.activeMacroBinding?.macro?.document ?? { version: 1, buttons: [] };
         },
         activeLayout(): DraftSectionLayout {
             return this.layoutOf(this.activeSectionIndex);
@@ -992,6 +1118,19 @@ export default defineNuxtComponent({
         },
         publicMode(): boolean {
             return Boolean(this.publicSheet || this.publicRequiresPassword || this.publicUnavailable);
+        },
+        protectedMacrosWarning(): string {
+            const count = this.macroBindings.filter(
+                binding => binding.macro && (!binding.macro.isPublic || binding.macro.hasPassword)
+            ).length;
+
+            if (count <= 0) {
+                return '';
+            }
+
+            return count === 1
+                ? 'Ao publicar a ficha, 1 macro desta ficha que é privado ou tem senha não será exibido nem clonado na ficha pública e aparecerá indisponível para os visitantes.'
+                : `Ao publicar a ficha, ${count} macros desta ficha que são privados ou têm senha não serão exibidos nem clonados na ficha pública e aparecerão indisponíveis para os visitantes.`;
         }
     },
     watch: {
@@ -1040,6 +1179,7 @@ export default defineNuxtComponent({
     mounted() {
         this.updateViewport();
         this.startRealtime();
+        this.startMacroExecutionListener();
 
         if (this.publicSheet) {
             this.startPublicRealtime();
@@ -1050,6 +1190,11 @@ export default defineNuxtComponent({
         window.addEventListener('resize', this.updateViewport);
     },
     beforeUnmount() {
+        this.macroExecutionHandle?.cancel();
+        this.macroExecutionHandle = null;
+        this.clearVisitorMacroOpenTimer();
+        this.macroExecutionCleanup?.();
+        this.macroExecutionCleanup = null;
         this.stopRealtime();
         this.stopPublicRealtime();
         this.cancelReadingSave();
@@ -1069,6 +1214,7 @@ export default defineNuxtComponent({
         initializeFromSheet(sheet: SheetDetail): void {
             this.sheet = sheet;
             this.name = sheet.name;
+            this.macroBindings = sheet.macros ?? [];
             this.sections = cloneSections(sheet.attributes.sections);
             this.layout = deserializeLayout(sheet.layout, this.sections);
             this.savedSnapshot = serializeDraft(this.name, this.sections, this.layout);
@@ -1440,6 +1586,488 @@ export default defineNuxtComponent({
             item.name = payload.value;
             this.queueReadingSave();
         },
+        macroRefIdOf(section: SheetSection): number {
+            const attribute = section.attributes.find(item => item.type === 7);
+
+            if (!attribute || !attribute.value || typeof attribute.value !== 'object') {
+                return 0;
+            }
+
+            const macroId = (attribute.value as { macroId?: unknown }).macroId;
+
+            return typeof macroId === 'number' && Number.isFinite(macroId) ? Math.trunc(macroId) : 0;
+        },
+        macroBindingForSection(section: SheetSection): SheetMacroBinding | undefined {
+            const macroId = this.macroRefIdOf(section);
+
+            return macroId > 0 ? this.macroBindingMap[macroId] : undefined;
+        },
+        macroMissingOf(section: SheetSection): boolean {
+            if (this.macroRefIdOf(section) <= 0) {
+                return true;
+            }
+
+            const binding = this.macroBindingForSection(section);
+
+            return !binding || binding.missing || !binding.macro;
+        },
+        macroDocumentUrlOf(section: SheetSection): string {
+            const binding = this.macroBindingForSection(section);
+            const userId = this.sheet?.userId ?? 0;
+
+            if (!binding?.macro) {
+                return '#';
+            }
+
+            return `/macro/${userId}/${encodeURIComponent(binding.macro.name)}`;
+        },
+        async openMacroImport(sectionName: string, sectionIndex: number): Promise<void> {
+            this.macroImportSectionName = sectionName;
+            this.macroImportSectionIndex = sectionIndex;
+            this.macroImportOpen = true;
+
+            try {
+                this.macroQuota = await $fetch<MacroQuota>('/api/macros/limite');
+            } catch {
+                this.macroQuota = null;
+            }
+        },
+        handleMacroImported(macro: MacroDetail): void {
+            const section = this.sections[this.macroImportSectionIndex];
+
+            if (!section) {
+                this.macroImportOpen = false;
+                return;
+            }
+
+            section.attributes = [{ name: 'Macro', type: 7, value: { macroId: macro.id }, position: 0 }];
+            const layout = this.ensureLayout(this.macroImportSectionIndex);
+
+            layout.spans = [1];
+            layout.rowSpans = [1];
+            layout.header = null;
+            this.macroBindings = [
+                ...this.macroBindings.filter(binding => binding.macroId !== macro.id),
+                {
+                    macroId: macro.id,
+                    missing: false,
+                    macro: {
+                        id: macro.id,
+                        name: macro.name,
+                        isPublic: macro.isPublic,
+                        hasPassword: macro.hasPassword,
+                        document: macro.document,
+                        updatedAt: macro.updatedAt
+                    }
+                }
+            ];
+            this.macroImportOpen = false;
+            notify.success('MACRO IMPORTADO.');
+        },
+        handleMacroExecuteFromSheet(payload: MacroExecutePayload): void {
+            void this.executeMacroButton(payload);
+        },
+        handleMacroExecuteFromSection(section: SheetSection, button: MacroButton): void {
+            const binding = this.macroBindingForSection(section);
+
+            void this.executeMacroButton({
+                sectionName: section.name,
+                macroId: this.macroRefIdOf(section),
+                macroName: binding?.macro?.name ?? 'MACRO',
+                button
+            });
+        },
+        startMacroExecutionListener(): void {
+            this.macroExecutionCleanup = onMacroExecutionEvents({
+                started: event => {
+                    if (
+                        !this.sheet ||
+                        event.sheetId !== this.sheet.id ||
+                        event.executionId === this.ownMacroExecutionId
+                    ) {
+                        return;
+                    }
+
+                    const wasOpen = this.visitorMacroExecutionOpen;
+
+                    this.visitorMacroExecutionId = event.executionId;
+
+                    if (wasOpen) {
+                        this.visitorMacroExecutionFrozen = true;
+                        this.visitorMacroPendingTrace = [];
+                        return;
+                    }
+
+                    this.visitorMacroExecutionFrozen = false;
+                    this.visitorMacroPendingTrace = [];
+                    this.visitorMacroExecutionOpen = false;
+                    this.scheduleVisitorMacroOpen();
+                    this.visitorMacroExecutionStatus = 'running';
+                    this.visitorMacroExecutionMacroName = event.macroName;
+                    this.visitorMacroExecutionButton = {
+                        id: event.buttonId,
+                        name: event.buttonName,
+                        blocks: []
+                    };
+                    this.visitorMacroTrace = [];
+                    this.visitorMacroExecutionResult = null;
+                },
+                step: event => {
+                    if (
+                        !this.sheet ||
+                        event.sheetId !== this.sheet.id ||
+                        event.executionId === this.ownMacroExecutionId ||
+                        event.executionId !== this.visitorMacroExecutionId
+                    ) {
+                        return;
+                    }
+
+                    if (this.visitorMacroExecutionFrozen) {
+                        const pending = new Map(this.visitorMacroPendingTrace.map(entry => [entry.index, entry]));
+
+                        for (const entry of event.steps ?? []) {
+                            pending.set(entry.index, entry);
+                        }
+
+                        this.visitorMacroPendingTrace = [...pending.values()]
+                            .sort((a, b) => a.index - b.index)
+                            .slice(-MACRO_TRACE_MAX);
+                        return;
+                    }
+
+                    const byIndex = new Map(this.visitorMacroTrace.map(entry => [entry.index, entry]));
+
+                    for (const entry of event.steps ?? []) {
+                        byIndex.set(entry.index, entry);
+                    }
+
+                    this.visitorMacroTrace = [...byIndex.values()]
+                        .sort((a, b) => a.index - b.index)
+                        .slice(-MACRO_TRACE_MAX);
+                    this.visitorMacroExecutionResult = {
+                        status: 'error',
+                        steps: this.visitorMacroTrace.length,
+                        resultText: '',
+                        trace: this.visitorMacroTrace,
+                        changes: []
+                    };
+                },
+                finished: event => {
+                    if (
+                        !this.sheet ||
+                        event.sheetId !== this.sheet.id ||
+                        event.executionId === this.ownMacroExecutionId ||
+                        event.executionId !== this.visitorMacroExecutionId
+                    ) {
+                        return;
+                    }
+
+                    this.clearVisitorMacroOpenTimer();
+
+                    const wasFrozen = this.visitorMacroExecutionFrozen;
+
+                    this.visitorMacroExecutionStatus = event.status;
+                    this.visitorMacroExecutionMacroName = event.macroName || this.visitorMacroExecutionMacroName;
+                    this.visitorMacroExecutionButton = {
+                        id: event.buttonId,
+                        name: event.buttonName,
+                        blocks: []
+                    };
+                    this.visitorMacroTrace = (
+                        event.trace?.length
+                            ? event.trace
+                            : wasFrozen
+                              ? this.visitorMacroPendingTrace
+                              : this.visitorMacroTrace
+                    ).slice(-MACRO_TRACE_MAX);
+                    this.visitorMacroExecutionFrozen = false;
+                    this.visitorMacroPendingTrace = [];
+                    this.visitorMacroExecutionResult = {
+                        status: event.status === 'ok' ? 'ok' : 'error',
+                        steps: event.steps ?? this.visitorMacroTrace.length,
+                        resultText: event.resultText ?? '',
+                        resultValue: event.resultValue,
+                        roll: event.roll,
+                        trace: this.visitorMacroTrace,
+                        changes: event.changes ?? [],
+                        error: event.error
+                    };
+                    this.visitorMacroExecutionOpen = true;
+
+                    if (event.status === 'ok') {
+                        const occurredAt = Date.parse(event.occurredAt);
+
+                        recordMacroHistory(
+                            event.macroId,
+                            historyEntryFromResult(
+                                { id: event.buttonId, name: event.buttonName },
+                                this.visitorMacroExecutionResult,
+                                Number.isFinite(occurredAt) ? occurredAt : Date.now(),
+                                event.executionId
+                            )
+                        );
+                    }
+                }
+            });
+        },
+        scheduleVisitorMacroOpen(): void {
+            this.clearVisitorMacroOpenTimer();
+
+            const executionId = this.visitorMacroExecutionId;
+
+            this.visitorMacroExecutionTimer = setTimeout(() => {
+                this.visitorMacroExecutionTimer = null;
+
+                if (this.visitorMacroExecutionId === executionId && this.visitorMacroExecutionStatus === 'running') {
+                    this.visitorMacroExecutionOpen = true;
+                }
+            }, 1200);
+        },
+        clearVisitorMacroOpenTimer(): void {
+            if (this.visitorMacroExecutionTimer !== null) {
+                clearTimeout(this.visitorMacroExecutionTimer);
+                this.visitorMacroExecutionTimer = null;
+            }
+        },
+        closeVisitorMacroExecution(): void {
+            this.clearVisitorMacroOpenTimer();
+            this.visitorMacroExecutionOpen = false;
+            this.visitorMacroExecutionStatus = 'running';
+            this.visitorMacroExecutionButton = null;
+            this.visitorMacroExecutionMacroName = '';
+            this.visitorMacroExecutionResult = null;
+            this.visitorMacroExecutionId = '';
+            this.visitorMacroTrace = [];
+            this.visitorMacroExecutionFrozen = false;
+            this.visitorMacroPendingTrace = [];
+        },
+        async executeMacroButton(payload: MacroExecutePayload, opts?: { keepOpen?: boolean }): Promise<void> {
+            if (!this.sheet || this.macroExecutionHandle) {
+                return;
+            }
+
+            const { sectionName, macroId, macroName, button } = payload;
+            const mode: 'draft' | 'reading' = this.isReading ? 'reading' : 'draft';
+            // Só transmite quando a leitura (?ver=1) roda sobre o estado salvo: !hasChanges garante
+            // que nome/seções/layout atuais são o snapshot salvo. Com rascunho pendente (editor ou
+            // leitura com alterações não salvas) a execução é só local e nunca vaza via websocket.
+            const shouldBroadcast = mode === 'reading' && !this.hasChanges;
+            const executionId = shouldBroadcast
+                ? typeof globalThis.crypto?.randomUUID === 'function'
+                    ? globalThis.crypto.randomUUID()
+                    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+                : '';
+            const meta = {
+                executionId,
+                sheetId: this.sheet.id,
+                sectionName,
+                macroId,
+                macroName,
+                buttonId: button.id,
+                buttonName: button.name
+            };
+
+            this.macroExecutionContext = { ...meta, mode };
+            this.executingMacroButtonId = button.id;
+
+            if (opts?.keepOpen) {
+                this.macroExecutionRerunning = true;
+            } else {
+                this.macroExecutionOpen = false;
+                this.macroExecutionStatus = 'running';
+                this.macroExecutionResult = null;
+                this.macroExecutionRerunning = false;
+            }
+
+            this.macroExecutionButton = button;
+            this.macroExecutionMacroName = macroName;
+            this.macroExecutionBusy = false;
+
+            if (shouldBroadcast) {
+                this.ownMacroExecutionId = executionId;
+            }
+
+            if (shouldBroadcast && getRealtimeSocket()?.connected) {
+                void publishMacroExecutionStart({ ...meta, mode: macroButtonMode(button) }).catch(() => undefined);
+            }
+
+            const handle = runMacroExecution({
+                button,
+                sheet: { sections: cloneSections(this.sections) },
+                macroId,
+                executionId: shouldBroadcast ? executionId : undefined
+            });
+
+            this.macroExecutionHandle = handle;
+            const outcome = await handle.promise;
+
+            if (this.macroExecutionHandle === handle) {
+                this.macroExecutionHandle = null;
+            }
+
+            let result: MacroExecutionResult | null = null;
+            let status: MacroExecutionStatus = outcome.status;
+
+            if (outcome.status === 'ok' && outcome.result) {
+                result = outcome.result;
+                status = 'ok';
+            } else if (outcome.status === 'error') {
+                const outcomeResult: MacroExecutionResult | undefined = outcome.result;
+
+                result = outcomeResult ?? {
+                    status: 'error',
+                    steps: 0,
+                    resultText: '',
+                    trace: [],
+                    changes: [],
+                    error: outcome.error ?? 'Não foi possível executar o macro.'
+                };
+                if (!outcomeResult && outcome.error) {
+                    result = { ...result, error: outcome.error };
+                }
+                status = 'error';
+            }
+
+            if (this.macroExecutionContext?.executionId === executionId) {
+                this.macroExecutionStatus = status;
+                this.macroExecutionResult = result;
+            }
+
+            this.executingMacroButtonId = null;
+            this.macroExecutionRerunning = false;
+            this.macroExecutionOpen = true;
+
+            const trace = (result?.trace ?? []).slice(0, MACRO_TRACE_MAX);
+
+            if (shouldBroadcast && getRealtimeSocket()?.connected && trace.length > 0) {
+                for (let index = 0; index < trace.length; index += MACRO_REALTIME_TRACE_CHUNK_MAX) {
+                    await publishMacroExecutionSteps({
+                        ...meta,
+                        steps: trace.slice(index, index + MACRO_REALTIME_TRACE_CHUNK_MAX)
+                    }).catch(() => undefined);
+                }
+            }
+
+            if (shouldBroadcast && getRealtimeSocket()?.connected) {
+                await publishMacroExecutionFinish({
+                    ...meta,
+                    status,
+                    steps: result?.steps ?? trace.length,
+                    resultText: result?.resultText ?? '',
+                    resultValue: result?.resultValue,
+                    roll: result?.roll,
+                    changes: result?.changes ?? [],
+                    trace,
+                    error: result?.error ?? outcome.error
+                }).catch(() => undefined);
+            }
+        },
+        cancelMacroExecution(): void {
+            this.macroExecutionHandle?.cancel();
+        },
+        rerunMacroExecution(): void {
+            const context = this.macroExecutionContext;
+            const button = this.macroExecutionButton;
+
+            if (!context || !button || this.macroExecutionHandle) {
+                return;
+            }
+
+            void this.executeMacroButton(
+                {
+                    sectionName: context.sectionName,
+                    macroId: context.macroId,
+                    macroName: context.macroName,
+                    button
+                },
+                { keepOpen: true }
+            );
+        },
+        closeMacroExecution(): void {
+            if (this.macroExecutionStatus === 'running') {
+                this.macroExecutionHandle?.cancel();
+                return;
+            }
+
+            this.macroExecutionOpen = false;
+            this.macroExecutionButton = null;
+            this.macroExecutionMacroName = '';
+            this.macroExecutionResult = null;
+            this.macroExecutionContext = null;
+            this.macroExecutionBusy = false;
+        },
+        handleMacroExecutionDiscard(): void {
+            if (this.macroExecutionStatus === 'running') {
+                this.macroExecutionHandle?.cancel();
+                return;
+            }
+
+            this.closeMacroExecution();
+        },
+        applyMacroDraft(): void {
+            const result = this.macroExecutionResult;
+
+            if (!result?.attributes?.sections) {
+                this.closeMacroExecution();
+                return;
+            }
+
+            this.sections = cloneSections(result.attributes.sections);
+            this.layout = alignDraftLayout(this.layout, this.sections);
+            this.closeMacroExecution();
+            notify.success('MACRO APLICADO AO RASCUNHO.');
+        },
+        async saveMacroReading(): Promise<void> {
+            const result = this.macroExecutionResult;
+
+            if (!this.sheet || !result?.attributes?.sections || this.macroExecutionBusy) {
+                return;
+            }
+
+            const layout = this.previewLayout;
+            const draft = normalizeDraft(this.name, cloneSections(result.attributes.sections));
+            const activeIndex = this.activeSectionIndex;
+
+            this.macroExecutionBusy = true;
+
+            try {
+                const updated = await $fetch<SheetDetail>(`/api/fichas/${this.sheet.id}`, {
+                    method: 'PATCH',
+                    body: {
+                        name: draft.name,
+                        attributes: { sections: draft.sections },
+                        layout,
+                        version: this.sheet.version
+                    }
+                });
+
+                this.initializeFromSheet(updated);
+                this.selectSection(activeIndex);
+                this.syncSheetUrl(updated);
+                this.closeMacroExecution();
+                notify.success('MACRO APLICADO E FICHA SALVA.');
+            } catch (error) {
+                const code = serverErrorCode(error);
+
+                if (code === 'sheet_conflict') {
+                    this.conflict = true;
+                    this.closeMacroExecution();
+                    notify.critical(serverErrorMessage(error) ?? 'A ficha foi alterada em outra janela.', {
+                        dedupeKey: 'sheet-conflict',
+                        action: {
+                            label: 'RECARREGAR',
+                            onClick: () => {
+                                void this.reloadSheet();
+                            }
+                        }
+                    });
+                } else {
+                    notify.error(serverErrorMessage(error) ?? 'Não foi possível salvar a ficha.');
+                }
+            } finally {
+                this.macroExecutionBusy = false;
+            }
+        },
         attributeTypeLabel(type: SheetAttributeType): string {
             return attributeTypeLabels[type] ?? 'TEXTO';
         },
@@ -1637,6 +2265,7 @@ export default defineNuxtComponent({
                 });
 
                 this.sheet = updated;
+                this.macroBindings = updated.macros ?? this.macroBindings;
                 this.sharingPassword = '';
                 this.sharingRemovePassword = false;
                 notify.success(
@@ -1953,7 +2582,7 @@ export default defineNuxtComponent({
                 return;
             }
 
-            if (to.type === 1 || to.type === 3 || to.type === 5) {
+            if (to.type === 1 || to.type === 3 || to.type === 5 || to.type === 6) {
                 notify.warning('Esta seção não aceita atributos.');
                 return;
             }
@@ -1964,7 +2593,7 @@ export default defineNuxtComponent({
                 return;
             }
 
-            if (moving.type === 5 || moving.type === 6) {
+            if (moving.type === 5 || moving.type === 6 || moving.type === 7) {
                 return;
             }
 
@@ -2111,12 +2740,12 @@ export default defineNuxtComponent({
         freeAttributesOf(section: SheetSection): { attribute: SheetAttribute; index: number }[] {
             const sectionIndex = this.sections.indexOf(section);
             const header = sectionIndex >= 0 && section.type === 2 ? this.layoutOf(sectionIndex).header : null;
-            const isSpecial = section.type === 3 || section.type === 5;
+            const isSpecial = section.type === 3 || section.type === 5 || section.type === 6;
 
             return section.attributes
                 .map((attribute, index) => ({ attribute, index }))
                 .filter(({ attribute }) => {
-                    if (isSpecial && (attribute.type === 5 || attribute.type === 6)) {
+                    if (isSpecial && (attribute.type === 5 || attribute.type === 6 || attribute.type === 7)) {
                         return false;
                     }
 
@@ -2138,7 +2767,7 @@ export default defineNuxtComponent({
                 return attribute.type === 2;
             }
 
-            return attribute.type !== 5 && attribute.type !== 6;
+            return attribute.type !== 5 && attribute.type !== 6 && attribute.type !== 7;
         },
         sectionAttributeNotice(section: SheetSection): string {
             if (section.type === 1) {
@@ -2153,6 +2782,10 @@ export default defineNuxtComponent({
 
             if (section.type === 5) {
                 return 'SEÇÃO DE TABELA — BLOCO ÚNICO. NÃO ACEITA ATRIBUTOS.';
+            }
+
+            if (section.type === 6) {
+                return 'SEÇÃO MACRO — BLOCO ÚNICO. NÃO ACEITA ATRIBUTOS.';
             }
 
             return '';
@@ -2350,11 +2983,13 @@ export default defineNuxtComponent({
             const target = event.target as HTMLSelectElement;
             const raw = Number(target.value);
             const next = (
-                raw === 1 ? 1 : raw === 2 ? 2 : raw === 3 ? 3 : raw === 4 ? 4 : raw === 5 ? 5 : 0
+                raw === 1 ? 1 : raw === 2 ? 2 : raw === 3 ? 3 : raw === 4 ? 4 : raw === 5 ? 5 : raw === 6 ? 6 : 0
             ) as SheetSectionType;
             const previous = section.type;
             const sectionIndex = this.sections.indexOf(section);
-            const hasSpecial = section.attributes.some(attribute => attribute.type === 5 || attribute.type === 6);
+            const hasSpecial =
+                section.attributes.some(attribute => attribute.type === 5 || attribute.type === 6) ||
+                section.attributes.some(attribute => attribute.type === 7);
             const restore = (): void => {
                 target.value = String(previous);
             };
@@ -2363,7 +2998,27 @@ export default defineNuxtComponent({
                 return;
             }
 
-            if (next === 3 || next === 5) {
+            if (next === 6) {
+                if (
+                    section.attributes.length > 0 &&
+                    !window.confirm(
+                        'Mudar para Macro substitui os atributos desta seção por um bloco Macro. Continuar?'
+                    )
+                ) {
+                    restore();
+                    return;
+                }
+
+                const layout = this.ensureLayout(sectionIndex);
+
+                section.attributes = [{ name: 'Macro', type: 7, value: { macroId: 0 }, position: 0 }];
+                layout.spans = [1];
+                layout.rowSpans = [1];
+                layout.header = null;
+                layout.columns = 1;
+                layout.rows = null;
+                layout.dense = false;
+            } else if (next === 3 || next === 5) {
                 const expected = next === 3 ? 5 : 6;
                 const others = section.attributes.filter(attribute => attribute.type !== 5 && attribute.type !== 6);
 
@@ -2407,13 +3062,19 @@ export default defineNuxtComponent({
                 layout.rowSpans = section.attributes.map(() => 1);
                 layout.spans = section.attributes.map(() => 1);
             } else if (hasSpecial) {
-                if (!window.confirm('Mudar o tipo remove o bloco de status/tabela desta seção. Continuar?')) {
+                if (
+                    !window.confirm(
+                        previous === 6
+                            ? 'Mudar o tipo remove a referência Macro desta seção. Continuar?'
+                            : 'Mudar o tipo remove o bloco especial desta seção. Continuar?'
+                    )
+                ) {
                     restore();
                     return;
                 }
 
                 section.attributes = section.attributes.filter(
-                    attribute => attribute.type !== 5 && attribute.type !== 6
+                    attribute => attribute.type !== 5 && attribute.type !== 6 && attribute.type !== 7
                 );
                 this.resetSpecialLayout(sectionIndex);
                 this.ensureLayout(sectionIndex).header = next === 2 ? this.ensureHeader(sectionIndex) : null;
@@ -2422,6 +3083,10 @@ export default defineNuxtComponent({
             }
 
             section.type = next;
+
+            if (next === 6) {
+                void this.openMacroImport(section.name, sectionIndex);
+            }
 
             if (section.type === 1) {
                 this.expandedLists = this.expandedLists.filter(attribute => {
@@ -3027,6 +3692,7 @@ export default defineNuxtComponent({
 
                 if (this.isReading) {
                     this.sheet = updated;
+                    this.macroBindings = updated.macros ?? this.macroBindings;
                     this.savedSnapshot = draftSnapshot;
                     this.conflict = false;
                     this.liveBlocked = false;
@@ -3323,6 +3989,9 @@ export default defineNuxtComponent({
                         :name="name"
                         :attributes="previewAttributes"
                         :layout="previewLayout"
+                        :macro-bindings="macroBindings"
+                        :macro-owner="true"
+                        :executing-macro-button-id="executingMacroButtonId"
                         view-mode="documento"
                         :show-toggle="false"
                         :adjustable="true"
@@ -3334,6 +4003,8 @@ export default defineNuxtComponent({
                         @update-list-name="handleUpdateListItemName"
                         @update-description="handleUpdateDescription"
                         @toggle-status="handleToggleStatus"
+                        @macro-execute="handleMacroExecuteFromSheet"
+                        @macro-cancel-execute="cancelMacroExecution"
                     />
                 </div>
 
@@ -3609,6 +4280,7 @@ export default defineNuxtComponent({
                                                 <option :value="3">STATUS</option>
                                                 <option :value="4">GALERIA</option>
                                                 <option :value="5">TABELA</option>
+                                                <option :value="6">MACRO</option>
                                             </select>
                                         </div>
                                     </div>
@@ -3653,6 +4325,86 @@ export default defineNuxtComponent({
                                         </KamiButton>
                                     </div>
                                 </header>
+
+                                <div
+                                    v-if="activeSection.type === 6"
+                                    class="site-editor__macro-painel"
+                                >
+                                    <template v-if="activeMacroRefId === 0">
+                                        <p class="site-painel__nota">
+                                            Nenhum macro escolhido ainda. Escolha um documento para esta seção.
+                                        </p>
+                                        <div class="site-editor__acoes">
+                                            <KamiButton
+                                                size="sm"
+                                                variant="primary"
+                                                @click="openMacroImport(activeSection.name, activeSectionIndex)"
+                                            >
+                                                ESCOLHER MACRO
+                                            </KamiButton>
+                                        </div>
+                                    </template>
+                                    <template v-else-if="activeMacroMissing">
+                                        <div
+                                            class="site-macro-aviso site-macro-aviso--vermelho"
+                                            role="alert"
+                                        >
+                                            <p class="site-macro-aviso__titulo">MACRO NÃO EXISTE MAIS</p>
+                                            <p>
+                                                O documento desta seção foi excluído. Escolha outro documento ou remova
+                                                a seção.
+                                            </p>
+                                        </div>
+                                        <div class="site-editor__acoes">
+                                            <KamiButton
+                                                size="sm"
+                                                variant="primary"
+                                                @click="openMacroImport(activeSection.name, activeSectionIndex)"
+                                            >
+                                                ESCOLHER OUTRO
+                                            </KamiButton>
+                                            <KamiButton
+                                                size="sm"
+                                                variant="danger"
+                                                :disabled="sections.length === 1"
+                                                @click="removeSection(activeSectionIndex)"
+                                            >
+                                                REMOVER SEÇÃO
+                                            </KamiButton>
+                                        </div>
+                                    </template>
+                                    <template v-else>
+                                        <div class="site-editor__acoes site-editor__macro-acoes">
+                                            <KamiButton
+                                                size="sm"
+                                                @click="openMacroImport(activeSection.name, activeSectionIndex)"
+                                            >
+                                                TROCAR MACRO
+                                            </KamiButton>
+                                            <a
+                                                class="kami-btn kami-btn--sm"
+                                                :href="macroDocumentUrlOf(activeSection)"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                ABRIR DOCUMENTO<span class="kami-sr-only">
+                                                    (abre em nova aba; alterações não salvas da ficha não são enviadas
+                                                    para o documento)</span
+                                                >
+                                            </a>
+                                        </div>
+                                        <KamiMacroSectionView
+                                            :macro-name="activeMacroBinding?.macro?.name ?? 'MACRO'"
+                                            :document="activeMacroDocument"
+                                            :missing="activeMacroMissing"
+                                            :can-execute="true"
+                                            :show-header="false"
+                                            :executing-button-id="executingMacroButtonId"
+                                            @execute="handleMacroExecuteFromSection(activeSection, $event)"
+                                            @cancel-execute="cancelMacroExecution"
+                                        />
+                                    </template>
+                                </div>
 
                                 <div
                                     v-if="activeSection.type === 3"
@@ -4481,6 +5233,12 @@ export default defineNuxtComponent({
                                             Clique numa seção para ajustar a largura. A grade do modo documento tem 12
                                             colunas; seções que cabem na mesma linha ficam lado a lado.
                                         </p>
+                                        <p>
+                                            <KamiTutorialLink
+                                                to="/tutoriais/layout-da-ficha"
+                                                label="VEJA O TUTORIAL DE LAYOUT"
+                                            />
+                                        </p>
                                     </div>
                                     <span class="site-editor__estrutura-total">12 COLUNAS</span>
                                     <KamiButton
@@ -4498,6 +5256,9 @@ export default defineNuxtComponent({
                                             :name="name"
                                             :attributes="previewAttributes"
                                             :layout="previewLayout"
+                                            :macro-bindings="macroBindings"
+                                            :macro-owner="true"
+                                            :executing-macro-button-id="executingMacroButtonId"
                                             view-mode="documento"
                                             :show-toggle="false"
                                             editable
@@ -4512,6 +5273,8 @@ export default defineNuxtComponent({
                                             @update-list-name="handleUpdateListItemName"
                                             @update-description="handleUpdateDescription"
                                             @toggle-status="handleToggleStatus"
+                                            @macro-execute="handleMacroExecuteFromSheet"
+                                            @macro-cancel-execute="cancelMacroExecution"
                                         />
                                     </div>
 
@@ -4620,7 +5383,7 @@ export default defineNuxtComponent({
                                                     atributo abaixo.
                                                 </template>
                                             </p>
-                                            <label class="site-editor__dense">
+                                            <label class="site-editor__dense site-check-linha">
                                                 <input
                                                     type="checkbox"
                                                     :checked="activeLayout.dense"
@@ -4828,6 +5591,14 @@ export default defineNuxtComponent({
                                             SEÇÃO DE DESCRIÇÃO: O TEXTO É EDITADO NO MODO EDITAR, SEM ATRIBUTOS.
                                         </p>
 
+                                        <p
+                                            v-if="activeSection.type === 6"
+                                            class="site-editor__inspetor-hint"
+                                        >
+                                            SEÇÃO MACRO: BLOCO ÚNICO, SEM GRADE DE ATRIBUTOS. ESCOLHA OU TROQUE O
+                                            DOCUMENTO NO MODO EDITAR.
+                                        </p>
+
                                         <section class="site-editor__inspetor-grupo">
                                             <h3 class="site-editor__inspetor-grupo-titulo">ORDEM DAS SEÇÕES</h3>
                                             <div class="site-editor__acoes site-editor__acoes--linha">
@@ -4898,7 +5669,20 @@ export default defineNuxtComponent({
                                 <p class="site-editor__config-texto">
                                     Uma ficha pública abre pelo link sem login. O link não aparece em buscadores.
                                 </p>
-                                <label class="site-editor__config-toggle">
+                                <p>
+                                    <KamiTutorialLink
+                                        to="/tutoriais/ler-e-compartilhar-ficha"
+                                        label="COMO LER E COMPARTILHAR FICHAS"
+                                    />
+                                </p>
+                                <div
+                                    v-if="protectedMacrosWarning"
+                                    class="site-macro-aviso site-macro-aviso--amarelo site-editor__config-aviso"
+                                >
+                                    <p class="site-macro-aviso__titulo">MACROS PROTEGIDOS</p>
+                                    <p>{{ protectedMacrosWarning }}</p>
+                                </div>
+                                <label class="site-editor__config-toggle site-check-linha">
                                     <input
                                         v-model="sharingPublic"
                                         type="checkbox"
@@ -4919,7 +5703,7 @@ export default defineNuxtComponent({
                                 </label>
                                 <label
                                     v-if="sheet.hasPassword"
-                                    class="site-editor__config-toggle"
+                                    class="site-editor__config-toggle site-check-linha"
                                 >
                                     <input
                                         v-model="sharingRemovePassword"
@@ -5231,6 +6015,56 @@ export default defineNuxtComponent({
                         </KamiButton>
                     </div>
                 </template>
+
+                <KamiMacroImportModal
+                    v-model:open="macroImportOpen"
+                    :sheet-name="name || sheet.name"
+                    :section-name="macroImportSectionName"
+                    :quota="macroQuota"
+                    @imported="handleMacroImported"
+                    @close="macroImportOpen = false"
+                />
+
+                <KamiMacroExecutionModal
+                    v-model:open="macroExecutionOpen"
+                    :status="macroExecutionStatus"
+                    :button="macroExecutionButton"
+                    :macro-name="macroExecutionMacroName"
+                    :result="macroExecutionResult"
+                    :mode="isReading ? 'reading' : 'draft'"
+                    :busy="macroExecutionBusy"
+                    :is-rerunning="macroExecutionRerunning"
+                    @cancel="cancelMacroExecution"
+                    @rerun="rerunMacroExecution"
+                    @discard="handleMacroExecutionDiscard"
+                    @apply="applyMacroDraft"
+                    @save="saveMacroReading"
+                    @close="closeMacroExecution"
+                    @update:open="
+                        value => {
+                            if (!value) {
+                                closeMacroExecution();
+                            }
+                        }
+                    "
+                />
+
+                <KamiMacroExecutionModal
+                    v-model:open="visitorMacroExecutionOpen"
+                    :status="visitorMacroExecutionStatus"
+                    :button="visitorMacroExecutionButton"
+                    :macro-name="visitorMacroExecutionMacroName"
+                    :result="visitorMacroExecutionResult"
+                    mode="visitor"
+                    @close="closeVisitorMacroExecution"
+                    @update:open="
+                        value => {
+                            if (!value) {
+                                closeVisitorMacroExecution();
+                            }
+                        }
+                    "
+                />
             </template>
         </div>
     </NuxtLayout>

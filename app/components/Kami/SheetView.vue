@@ -7,11 +7,13 @@ import type {
     SheetLayout,
     SheetLayoutColumns,
     SheetListValue,
+    SheetMacroBinding,
     SheetSection,
     SheetStatusItem,
     SheetStatusValue,
     SheetTableValue
 } from '~~/shared/types/sheet';
+import type { MacroButton, MacroDocument } from '~~/shared/types/macro';
 import {
     clampAttributeRows,
     clampAttributeSpan,
@@ -41,6 +43,15 @@ interface ResolvedHeader {
 }
 
 const STORAGE_KEY = 'kami:ficha:modo';
+
+export interface MacroExecutePayload {
+    sectionName: string;
+    macroId: number;
+    macroName: string;
+    button: MacroButton;
+}
+
+const emptyMacroDocument: MacroDocument = { version: 1, buttons: [] };
 
 export default defineComponent({
     name: 'KamiSheetView',
@@ -76,6 +87,18 @@ export default defineComponent({
         showToggle: {
             type: Boolean,
             default: true
+        },
+        macroBindings: {
+            type: Array as PropType<SheetMacroBinding[]>,
+            default: () => []
+        },
+        macroOwner: {
+            type: Boolean,
+            default: false
+        },
+        executingMacroButtonId: {
+            type: String as PropType<string | null>,
+            default: null
         }
     },
     emits: [
@@ -87,7 +110,9 @@ export default defineComponent({
         'move-list-item',
         'update-list-name',
         'update-description',
-        'toggle-status'
+        'toggle-status',
+        'macro-execute',
+        'macro-cancel-execute'
     ],
     data() {
         return {
@@ -96,6 +121,9 @@ export default defineComponent({
             brokenImages: [] as string[],
             editingAttributes: [] as string[],
             editingDescriptions: [] as number[],
+            historyMacroId: null as number | null,
+            historyMacroName: '',
+            historyOpen: false,
             descriptionMaxLength: SHEET_DESCRIPTION_MAX_LENGTH,
             sheetRowHeight: SHEET_LAYOUT_ROW_HEIGHT,
             lightboxImages: [] as SheetAttribute[],
@@ -228,6 +256,10 @@ export default defineComponent({
 
             if (type === 5) {
                 return 'TABELA';
+            }
+
+            if (type === 6) {
+                return 'MACRO';
             }
 
             return 'PADRÃO';
@@ -454,6 +486,72 @@ export default defineComponent({
             return 'columns' in attribute.value && Array.isArray(attribute.value.columns)
                 ? (attribute.value as SheetTableValue)
                 : null;
+        },
+        macroRefId(section: SheetSection): number {
+            const attribute = section.attributes.find(item => item.type === 7);
+
+            if (!attribute || !attribute.value || typeof attribute.value !== 'object') {
+                return 0;
+            }
+
+            const macroId = (attribute.value as { macroId?: unknown }).macroId;
+
+            return typeof macroId === 'number' && Number.isFinite(macroId) ? Math.trunc(macroId) : 0;
+        },
+        macroBindingOf(section: SheetSection): SheetMacroBinding | undefined {
+            const macroId = this.macroRefId(section);
+
+            if (macroId <= 0) {
+                return undefined;
+            }
+
+            return this.macroBindings.find(binding => binding.macroId === macroId);
+        },
+        macroNameOf(section: SheetSection): string {
+            return this.macroBindingOf(section)?.macro?.name ?? 'MACRO';
+        },
+        macroDocumentOf(section: SheetSection): MacroDocument {
+            return this.macroBindingOf(section)?.macro?.document ?? emptyMacroDocument;
+        },
+        macroProtected(section: SheetSection): boolean {
+            return this.macroBindingOf(section)?.protected === true;
+        },
+        macroMissing(section: SheetSection): boolean {
+            if (this.macroProtected(section)) {
+                return false;
+            }
+
+            if (this.macroRefId(section) <= 0) {
+                return true;
+            }
+
+            const binding = this.macroBindingOf(section);
+
+            return !binding || binding.missing || !binding.macro || !binding.macro.document;
+        },
+        macroCanExecute(section: SheetSection): boolean {
+            return (
+                this.macroOwner &&
+                !this.macroProtected(section) &&
+                Boolean(this.macroBindingOf(section)?.macro?.document) &&
+                !this.macroMissing(section)
+            );
+        },
+        openMacroHistory(section: SheetSection): void {
+            this.historyMacroId = this.macroRefId(section);
+            this.historyMacroName = this.macroNameOf(section);
+            this.historyOpen = true;
+        },
+        handleMacroCancelExecute(button: MacroButton): void {
+            this.$emit('macro-cancel-execute', button);
+        },
+        handleMacroExecute(section: SheetSection, button: MacroButton): void {
+            this.$emit('macro-execute', {
+                sectionName: section.name,
+                macroId: this.macroRefId(section),
+                macroName: this.macroNameOf(section),
+                button
+            } satisfies MacroExecutePayload);
         },
         showsDescription(section: SheetSection): boolean {
             if (section.type !== 1) {
@@ -898,6 +996,7 @@ export default defineComponent({
                     :class="{
                         'site-sheetview__secao--descricao': section.type === 1,
                         'site-sheetview__secao--cabecalho': section.type === 2,
+                        'site-sheetview__secao--macro': section.type === 6,
                         'site-sheetview__secao--cabecalho-sem-imagem': section.type === 2 && !headerImage(section),
                         'site-sheetview__secao--editavel': editable,
                         'site-sheetview__secao--selecionada': editable && selectedSection === sectionIndex(section)
@@ -927,6 +1026,15 @@ export default defineComponent({
                                 @click.stop="toggleDescriptionEdit(sectionIndex(section), $event)"
                             >
                                 {{ isDescriptionEditing(sectionIndex(section)) ? 'CONCLUIR' : 'EDITAR' }}
+                            </button>
+                            <button
+                                v-if="section.type === 6 && macroRefId(section) > 0 && !macroProtected(section)"
+                                type="button"
+                                class="site-sheetview__toggle-edicao"
+                                aria-haspopup="dialog"
+                                @click.stop="openMacroHistory(section)"
+                            >
+                                HISTÓRICO
                             </button>
                             <span
                                 v-if="editable"
@@ -1140,6 +1248,25 @@ export default defineComponent({
                         >
                             TABELA VAZIA.
                         </p>
+                    </div>
+
+                    <div
+                        v-else-if="section.type === 6"
+                        class="site-sheetview__macro"
+                        @click.stop
+                    >
+                        <KamiMacroSectionView
+                            :macro-name="macroNameOf(section)"
+                            :document="macroDocumentOf(section)"
+                            :missing="macroMissing(section)"
+                            :is-protected="macroProtected(section)"
+                            :can-execute="macroCanExecute(section)"
+                            :disabled-reason="macroCanExecute(section) ? '' : 'SOMENTE O DONO PODE EXECUTAR.'"
+                            :show-header="false"
+                            :executing-button-id="executingMacroButtonId"
+                            @execute="handleMacroExecute(section, $event)"
+                            @cancel-execute="handleMacroCancelExecute($event)"
+                        />
                     </div>
 
                     <template v-else-if="showsDescription(section)">
@@ -1453,7 +1580,11 @@ export default defineComponent({
                                         class="site-sheetview__lista-add"
                                         @click.stop="addListItem(sectionIndex(section), attributeIndex)"
                                     >
-                                        + ITEM
+                                        <KamiIcon
+                                            name="plus"
+                                            :size="16"
+                                        />
+                                        ITEM
                                     </button>
                                 </template>
 
@@ -1601,5 +1732,11 @@ export default defineComponent({
                 </div>
             </div>
         </Teleport>
+
+        <KamiMacroHistoryModal
+            v-model:open="historyOpen"
+            :macro-id="historyMacroId"
+            :macro-name="historyMacroName"
+        />
     </div>
 </template>

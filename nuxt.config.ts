@@ -25,7 +25,10 @@ export default defineNuxtConfig({
             title: 'Kami - Fichas de RPG Personalizáveis',
             meta: [
                 { charset: 'utf-8' },
-                { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+                {
+                    name: 'viewport',
+                    content: 'width=device-width, initial-scale=1, interactive-widget=resizes-content'
+                },
                 { name: 'theme-color', content: '#000000' },
                 {
                     name: 'description',
@@ -77,6 +80,8 @@ export default defineNuxtConfig({
     },
     routeRules: {
         '/api/**': { headers: { 'cache-control': 'no-store' } },
+        '/tutoriais': { headers: { 'x-robots-tag': 'index, follow' } },
+        '/tutoriais/**': { headers: { 'x-robots-tag': 'index, follow' } },
         '/entrar': {
             headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
         },
@@ -102,6 +107,12 @@ export default defineNuxtConfig({
             headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
         },
         '/macros': {
+            headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
+        },
+        '/macros/**': {
+            headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
+        },
+        '/macro/**': {
             headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
         },
         '/configuracoes': {
