@@ -16,8 +16,9 @@ export const tutorialMacroNaFicha: Tutorial = {
                         'Abra a ficha em `/:userId/ficha/:sheetName` e selecione uma seção no modo **EDITAR**.',
                         'Troque o campo **TIPO** para **MACRO** (se a seção já tiver atributos, a ficha pede confirmação antes de substituí-los) e toque em **ESCOLHER MACRO**.',
                         'No modal **IMPORTAR MACRO**, escolha um dos três caminhos: **CRIAR NOVO MACRO**, **USAR UM DOS MEUS** ou **IMPORTAR POR LINK**.',
-                        'Depois de escolher, a seção mostra **TROCAR MACRO**, **ABRIR DOCUMENTO** e a lista de botões do macro com **EXECUTAR**, **CÓDIGO** e **COPIAR**.',
-                        'Toque em **SALVAR** na ficha para gravar a seção. Enquanto não salvar, a referência fica só no rascunho.'
+                        'Depois de escolher, a seção mostra **ADICIONAR BOTÃO**, **TROCAR MACRO**, **ABRIR MACRO** e a lista de botões do macro com **EXECUTAR**, **EDITAR**, **CÓDIGO** e **COPIAR**.',
+                        'Use **ADICIONAR BOTÃO** ou **EDITAR** na própria seção para montar os botões com as seções e atributos desta ficha, inclusive alterações ainda não salvas no rascunho. Os ícones ao lado de cada botão permitem mover para cima/baixo, duplicar e excluir (com confirmação).',
+                        'Toque em **SALVAR** na ficha para gravar a seção. Enquanto não salvar, a referência fica só no rascunho; salvar um botão grava direto no macro e vale para todas as fichas que o usam.'
                     ]
                 },
                 {
@@ -28,7 +29,7 @@ export const tutorialMacroNaFicha: Tutorial = {
                     type: 'callout',
                     label: 'IMPORTANTE',
                     code: 'DICA',
-                    text: 'Uma seção faz referência ao macro: mudanças no documento Macro aparecem na ficha que o referencia. Para uma cópia independente, importe-o como clone.'
+                    text: 'Uma seção faz referência ao macro: mudanças no documento Macro aparecem na ficha que o referencia. Editar um botão pela ficha salva direto no macro (vale para todas as fichas que o usam); o **SALVAR** da ficha grava a seção e o rascunho. Nome, compartilhamento e exclusão do macro ficam em **ABRIR MACRO**. Para uma cópia independente, importe-o como clone.'
                 }
             ]
         },
@@ -42,7 +43,7 @@ export const tutorialMacroNaFicha: Tutorial = {
                 {
                     type: 'list',
                     items: [
-                        '**CRIAR NOVO MACRO**: cria um documento vazio na sua conta (nome sugerido `Nome da ficha - Nome da seção`) e o associa à seção. Conta uma vaga na cota de macros; o botão é **CRIAR E IMPORTAR**.',
+                        '**CRIAR NOVO MACRO**: cria um documento vazio na sua conta (nome sugerido `Nome da ficha - Nome da seção`) e o associa à seção. Conta uma vaga na cota de macros; o botão é **CRIAR E IMPORTAR**. Depois use **ADICIONAR BOTÃO** na própria seção para criar o primeiro botão.',
                         '**USAR UM DOS MEUS**: busque e escolha um macro seu. **REFERENCIAR (PADRÃO)** usa o mesmo documento e propaga edições; **CLONAR** cria uma cópia independente em `/macros`, conta na cota e pede um **NOME DA CÓPIA**.',
                         '**IMPORTAR POR LINK**: cole a URL completa ou o caminho `/macro/:userId/:macroName` e toque em **RESOLVER**. Se o macro tiver senha, digite-a em **ACESSAR**. Se o link for de um macro seu, você pode **REFERENCIAR** ou **CLONAR**; se for de outra pessoa, só é possível importar como cópia.'
                     ]

@@ -17,6 +17,7 @@ import {
     switchButtonToBlocks
 } from '~~/shared/macros/program';
 import type { MacroBlock, MacroButton } from '~~/shared/types/macro';
+import type { SheetAttributes } from '~~/shared/types/sheet';
 import {
     focusDialog,
     lockDialogScroll,
@@ -67,6 +68,10 @@ export default defineComponent({
         macroId: {
             type: Number,
             default: undefined
+        },
+        sheet: {
+            type: Object as PropType<SheetAttributes | null>,
+            default: null
         }
     },
     emits: ['save', 'close', 'update:open'],
@@ -445,6 +450,13 @@ export default defineComponent({
                 </header>
 
                 <div class="site-macro-editor__corpo">
+                    <p
+                        v-if="hasSheet"
+                        class="site-macro-editor__aviso"
+                    >
+                        SALVAR BOTÃO grava direto no macro e vale para todas as fichas que o usam. Os alvos e o TESTAR
+                        usam o rascunho atual da ficha, que ainda precisa de SALVAR na ficha.
+                    </p>
                     <div class="kami-field site-macro-editor__nome">
                         <div class="site-macro-editor__nome-topo">
                             <label
@@ -566,6 +578,7 @@ export default defineComponent({
                         <KamiMacroBlocksEditor
                             v-model="blocks"
                             :has-sheet="hasSheet"
+                            :sheet="sheet"
                             :section-names="sectionNames"
                             :attribute-options="attributeOptions"
                             :button-id="draftId"

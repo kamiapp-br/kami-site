@@ -72,7 +72,7 @@ export const tutorialMonteUmaFicha: Tutorial = {
                         '**STATUS**: cards de status com nome, cor, **PISCAR**, **ATIVO**/**INATIVO** e URL de ícone opcional (até 32 status).',
                         '**GALERIA**: grade de imagens de 1 a 6 colunas.',
                         '**TABELA**: 2 a 8 colunas e até 100 linhas de texto (cada célula até 128 caracteres).',
-                        '**MACRO**: referência a um documento Macro do site. Use **ESCOLHER MACRO** para abrir o modal de importação; veja o tutorial **Macro na ficha**.'
+                        '**MACRO**: referência a um documento Macro do site. Use **ESCOLHER MACRO** para abrir o modal de importação e depois **ADICIONAR BOTÃO** ou **EDITAR** na própria seção; veja o tutorial **Macro na ficha**.'
                     ]
                 },
                 {

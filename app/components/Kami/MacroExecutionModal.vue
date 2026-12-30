@@ -9,6 +9,7 @@ import {
     trapDialogTab,
     unlockDialogScroll
 } from '~/utils/dialog';
+import { trapOverlayHistory, type OverlayHistoryTrap } from '~/utils/history-trap';
 
 export type MacroExecutionModalMode = 'draft' | 'reading' | 'standalone' | 'visitor';
 
@@ -51,7 +52,8 @@ export default defineComponent({
     emits: ['cancel', 'discard', 'apply', 'save', 'rerun', 'close', 'update:open'],
     data() {
         return {
-            locked: false
+            locked: false,
+            historyTrap: null as OverlayHistoryTrap | null
         };
     },
     computed: {
@@ -170,11 +172,21 @@ export default defineComponent({
                     this.locked = true;
                     rememberDialogFocus();
                     lockDialogScroll();
+                    this.historyTrap = trapOverlayHistory(() => {
+                        if ((this.status === 'running' || this.isRerunning) && this.mode !== 'visitor') {
+                            this.$emit('cancel');
+                            return false;
+                        }
+
+                        this.close();
+                    });
                     void this.$nextTick(() => {
                         focusDialog((this.$refs.dialog as HTMLElement | undefined) ?? null);
                     });
                 } else if (!isOpen && this.locked) {
                     this.locked = false;
+                    this.historyTrap?.release();
+                    this.historyTrap = null;
                     unlockDialogScroll();
                     restoreDialogFocus();
                 }
@@ -184,6 +196,8 @@ export default defineComponent({
     beforeUnmount() {
         if (this.locked) {
             this.locked = false;
+            this.historyTrap?.release();
+            this.historyTrap = null;
             unlockDialogScroll();
             restoreDialogFocus();
         }

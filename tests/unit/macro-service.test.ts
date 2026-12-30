@@ -1,14 +1,16 @@
 import { compare } from 'bcryptjs';
 import type { PoolClient } from 'pg';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MACRO_LIMIT_FREE } from '../../shared/constants/macro';
 import type { MacroDocument } from '../../shared/types/macro';
+import { macroRoom } from '../../shared/utils/realtime';
 import {
     buildMacroCopyName,
     buildMacroQuota,
     createMacroService,
     type MacroRow
 } from '../../server/services/macro.service';
+import { setRealtimeServer, type RealtimeServer } from '../../server/services/realtime.service';
 import {
     InvalidMacroError,
     InvalidMacroPasswordError,
@@ -52,7 +54,12 @@ interface ServiceDependencies {
     updateMacroSharingRecord: ReturnType<typeof vi.fn>;
     deleteMacroRecord: ReturnType<typeof vi.fn>;
     findMacroReferences: ReturnType<typeof vi.fn>;
+    macroExists: ReturnType<typeof vi.fn>;
 }
+
+afterEach(() => {
+    setRealtimeServer(null);
+});
 
 function createService() {
     const deps: ServiceDependencies = {
@@ -65,7 +72,8 @@ function createService() {
         updateMacroRecord: vi.fn(),
         updateMacroSharingRecord: vi.fn(),
         deleteMacroRecord: vi.fn(),
-        findMacroReferences: vi.fn().mockResolvedValue([])
+        findMacroReferences: vi.fn().mockResolvedValue([]),
+        macroExists: vi.fn()
     };
     const service = createMacroService(deps);
 
@@ -283,6 +291,48 @@ describe('serviço de macros: criação', () => {
         empty.deps.insertMacro.mockResolvedValue(null);
 
         await expect(empty.service.createMacro(42, 'Golpe')).rejects.toThrow('Macro não criada');
+    });
+});
+
+describe('serviço de macros: posse leve e eventos', () => {
+    it('valida posse com a consulta leve sem carregar o documento', async () => {
+        const { service, deps } = createService();
+
+        deps.macroExists.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+        await expect(service.hasMacro(42, 10)).resolves.toBe(true);
+        await expect(service.hasMacro(7, 10)).resolves.toBe(false);
+        expect(deps.macroExists).toHaveBeenNthCalledWith(1, 42, 10);
+        expect(deps.macroExists).toHaveBeenNthCalledWith(2, 7, 10);
+        expect(deps.findMacro).not.toHaveBeenCalled();
+    });
+
+    it('emite macro.updated e macro.deleted do serviço para a sala do macro', async () => {
+        const { service, deps } = createService();
+        const emit = vi.fn();
+        const chain = { to: vi.fn(), emit };
+
+        chain.to.mockReturnValue(chain);
+        setRealtimeServer(chain as unknown as RealtimeServer);
+        deps.findMacro.mockResolvedValue(createRow());
+        deps.updateMacroRecord.mockResolvedValue(createRow({ macro_name: 'Novo' }));
+        deps.deleteMacroRecord.mockResolvedValue(10);
+
+        await service.updateMacro(42, 10, { version, name: 'Novo' });
+        await service.deleteMacro(42, 10, { version });
+
+        expect(chain.to).toHaveBeenNthCalledWith(1, macroRoom(10));
+        expect(emit).toHaveBeenNthCalledWith(
+            1,
+            'macro.updated',
+            expect.objectContaining({ resourceId: 10, name: 'Novo', version })
+        );
+        expect(chain.to).toHaveBeenNthCalledWith(2, macroRoom(10));
+        expect(emit).toHaveBeenNthCalledWith(
+            2,
+            'macro.deleted',
+            expect.objectContaining({ resourceId: 10, name: 'Golpe', version })
+        );
     });
 });
 

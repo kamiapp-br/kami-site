@@ -512,6 +512,12 @@ function evaluateValueNode(state: ExecutionState, value: MacroValue): MacroScala
             return value.v;
         case 'var': {
             if (!state.variables.has(value.name)) {
+                // O condicional padrão do editor compara `resultado >= 0`; sem
+                // uma definição explícita, a variável convencional começa em 0.
+                if (value.name === 'resultado') {
+                    return 0;
+                }
+
                 throw new MacroRuntimeError(`Variável não definida: "${value.name}".`);
             }
 

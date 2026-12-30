@@ -5,6 +5,8 @@ import type {
     AbuseBlocklistChange,
     ClientToServerEvents,
     InterServerEvents,
+    MacroRealtimeEvent,
+    MacroRealtimeEventType,
     RealtimeSocketData,
     ServerToClientEvents,
     SheetDeletedIrtMessage,
@@ -14,12 +16,13 @@ import type {
     UserMergedRealtimeEvent
 } from '~~/shared/types/realtime';
 import type {
+    MacroDetail,
     MacroExecutionFinishedEvent,
     MacroExecutionStartedEvent,
     MacroExecutionStepEvent
 } from '~~/shared/types/macro';
 import type { SheetDetail } from '~~/shared/types/sheet';
-import { publicSheetRoom, sheetRoom, userRoom } from '~~/shared/utils/realtime';
+import { macroRoom, publicSheetRoom, sheetRoom, userRoom } from '~~/shared/utils/realtime';
 import { logger } from '../logs';
 
 export type RealtimeServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, RealtimeSocketData>;
@@ -28,6 +31,10 @@ type SheetRealtimeSource = Pick<SheetDetail, 'id' | 'userId' | 'version'> & {
     name?: string;
     isPublic?: boolean;
     irtSheets?: SheetDeletedIrtMessage[];
+};
+
+type MacroRealtimeSource = Pick<MacroDetail, 'id' | 'userId' | 'version'> & {
+    name?: string;
 };
 
 interface RealtimeEventOptions {
@@ -259,6 +266,70 @@ export function emitSheetAccessChanged(sheetId: number, userId: number, version:
         });
         return false;
     }
+}
+
+export function buildMacroRealtimeEvent(
+    type: MacroRealtimeEventType,
+    macro: MacroRealtimeSource,
+    options: RealtimeEventOptions = {}
+): MacroRealtimeEvent {
+    return {
+        id: options.id ?? randomUUID(),
+        type,
+        occurredAt: (options.now ?? new Date()).toISOString(),
+        resource: 'macro',
+        resourceId: macro.id,
+        userId: macro.userId,
+        version: macro.version,
+        name: macro.name
+    };
+}
+
+function emitMacroEvent(event: MacroRealtimeEvent): boolean {
+    const server = realtimeServer;
+
+    if (!server) {
+        return false;
+    }
+
+    const room = macroRoom(event.resourceId);
+
+    try {
+        server.to(room).emit(event.type, event);
+        logger.logWs({
+            event: event.type,
+            action: 'emit',
+            room,
+            macro_id: event.resourceId,
+            user_id: event.userId,
+            data: event
+        });
+        return true;
+    } catch (error) {
+        logger.warn('Falha ao emitir evento de macro em tempo real', {
+            event: 'realtime.emit.failed',
+            error,
+            event_id: event.id,
+            event_type: event.type,
+            macro_id: event.resourceId
+        });
+        return false;
+    }
+}
+
+export function emitMacroUpdated(macro: MacroRealtimeSource): boolean {
+    return emitMacroEvent(buildMacroRealtimeEvent('macro.updated', macro));
+}
+
+export function emitMacroDeleted(macroId: number, userId: number, version: string, name?: string): boolean {
+    return emitMacroEvent(
+        buildMacroRealtimeEvent('macro.deleted', {
+            id: macroId,
+            userId,
+            version,
+            name
+        })
+    );
 }
 
 type MacroExecutionServerEvent = MacroExecutionStartedEvent | MacroExecutionStepEvent | MacroExecutionFinishedEvent;

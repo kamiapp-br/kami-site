@@ -95,6 +95,28 @@ os tipos de seção; o grid ficou em 2×2 no desktop, com `FICHAS`/`MACROS` na p
 (`Lyra Voss`) ganhou a seção Macro `Magias` (`Bola de fogo`, `Acerto` e `Metade do dano`), com
 execução local em modal (`standalone`) no navegador e `MACRO` no rodapé da amostra.
 
+O tempo real ganhou a sala `macro-{id}` para o dono autenticado: a página da ficha entra nas
+salas dos macros referenciados no rascunho e a página do macro entra na sala do próprio macro; o
+serviço emite `macro.updated`/`macro.deleted` mínimos (sem conteúdo/senha) após `PATCH` de
+documento/nome, `PATCH` de publicação e `DELETE`, com posse validada por consulta leve, rate
+limit por usuário e cancelamento seguro de assinatura pendente. Cada página refaz o GET
+canônico, mantendo rascunhos de ficha/compartilhamento/nome e o editor de botão protegidos
+(adiando refresh durante edição/salvamento e enfileirando eventos durante um refetch). Visitantes
+públicos não entram na sala do dono.
+
+No editor de fichas, a seção Macro ganhou **ADICIONAR BOTÃO**, **EDITAR** por botão e os ícones
+de mover para cima/baixo, duplicar e excluir com confirmação (além de `ABRIR MACRO`, antes
+`ABRIR DOCUMENTO`), com aviso do fluxo. O editor de botão aberto pela ficha
+recebe o contexto do rascunho atual (`hasSheet`, seções/atributos para a aba VISUAL e `TESTAR`),
+busca o macro por GET para pegar a versão, salva por PATCH direto no macro e, em conflito
+`macro_conflict`, refaz o GET e mantém o modal/rascunho para nova tentativa. Na página avulsa do
+macro o editor continua sem ficha. O bloco `SE/SENÃO` agora nasce com comparação padrão
+(`resultado >= 0`, com `resultado` valendo 0 quando não definida) em vez de booleano fixo, e
+`REPETIR ENQUANTO` nasce com condição falsa; tutoriais, README e testes foram atualizados. No
+mobile, a seção Macro separa os botões de texto na primeira linha e os ícones de ação na segunda,
+e os modais de importar/código/execução/clonagem interceptam o botão voltar do Android sem sair
+do editor.
+
 A revisão no emulador Android 15 (Pixel 7, Chrome 124) validou o layout em viewport real de
 412×783 px, sem overflow horizontal, com alvos de 44 px, teclado virtual e paisagem. O
 `<meta name="viewport">` passou a usar `interactive-widget=resizes-content` para o editor

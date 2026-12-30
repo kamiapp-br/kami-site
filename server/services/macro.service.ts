@@ -22,6 +22,7 @@ import {
     MacroNameTakenError,
     MacroNotFoundError
 } from './macro-errors';
+import { emitMacroDeleted, emitMacroUpdated } from './realtime.service';
 
 export interface MacroRow extends QueryResultRow {
     id: number;
@@ -100,6 +101,7 @@ export interface MacroDependencies {
         options?: DeleteMacroRecordOptions
     ) => Promise<number | null>;
     findMacroReferences: (userId: number, macroId: number) => Promise<MacroReferenceRow[]>;
+    macroExists: (userId: number, macroId: number) => Promise<boolean>;
     withUserLock: MacroUserLock;
 }
 
@@ -510,6 +512,18 @@ export function createMacroService(dependencies: Partial<MacroDependencies> = {}
     const findMacroReferences =
         dependencies.findMacroReferences ??
         ((userId: number, macroId: number) => query<MacroReferenceRow>(buildMacroReferencesStatement(userId, macroId)));
+    const macroExists =
+        dependencies.macroExists ??
+        (async (userId: number, macroId: number) =>
+            Boolean(
+                await queryOne<ExistingMacroRow>(SQL`
+                    SELECT id
+                    FROM site_macros
+                    WHERE id = ${macroId}
+                      AND user_id = ${userId}
+                    LIMIT 1
+                `)
+            ));
 
     async function requireOwned(userId: number, macroId: number): Promise<MacroRow> {
         const row = await findMacro(userId, macroId);
@@ -586,6 +600,10 @@ export function createMacroService(dependencies: Partial<MacroDependencies> = {}
         return toMacroDetail(row);
     }
 
+    async function hasMacro(userId: number, macroId: number): Promise<boolean> {
+        return macroExists(userId, macroId);
+    }
+
     async function createMacro(userId: number, name: string, isPremium = false): Promise<MacroDetail> {
         const macroName = requireMacroName(name);
 
@@ -641,7 +659,10 @@ export function createMacroService(dependencies: Partial<MacroDependencies> = {}
             return diagnoseWriteFailure(userId, macroId);
         }
 
-        return toMacroDetail(row);
+        const detail = toMacroDetail(row);
+
+        emitMacroUpdated(detail);
+        return detail;
     }
 
     async function updateMacroSharing(userId: number, macroId: number, input: MacroSharingInput): Promise<MacroDetail> {
@@ -666,7 +687,10 @@ export function createMacroService(dependencies: Partial<MacroDependencies> = {}
             return diagnoseWriteFailure(userId, macroId);
         }
 
-        return toMacroDetail(row);
+        const detail = toMacroDetail(row);
+
+        emitMacroUpdated(detail);
+        return detail;
     }
 
     async function getReferences(userId: number, macroId: number): Promise<MacroReference[]> {
@@ -705,6 +729,8 @@ export function createMacroService(dependencies: Partial<MacroDependencies> = {}
         if (deletedId === null) {
             return diagnoseWriteFailure(userId, macroId);
         }
+
+        emitMacroDeleted(macroId, userId, input.version, current.macro_name);
     }
 
     async function getCloneSource(requesterId: number, macroId: number): Promise<{ row: MacroRow; isOwner: boolean }> {
@@ -813,6 +839,7 @@ export function createMacroService(dependencies: Partial<MacroDependencies> = {}
         list,
         getQuota,
         getMacro,
+        hasMacro,
         createMacro,
         updateMacro,
         updateMacroSharing,

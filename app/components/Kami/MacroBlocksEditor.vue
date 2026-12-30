@@ -3,6 +3,7 @@ import { defineComponent, type PropType } from 'vue';
 import { MACRO_BLOCKS_MAX, MACRO_NESTING_MAX } from '~~/shared/constants/macro';
 import { countMacroBlocks, macroBlocksDepth, macroButtonSchema } from '~~/shared/macros/program';
 import type { MacroAttrRef, MacroBlock, MacroButton, MacroValue } from '~~/shared/types/macro';
+import type { SheetAttributes } from '~~/shared/types/sheet';
 import { runMacroExecution, type MacroExecutionHandle } from '~/utils/macro-execution';
 import { createDefaultValue } from './MacroValueEditor.vue';
 
@@ -201,6 +202,10 @@ export default defineComponent({
         macroId: {
             type: Number,
             default: undefined
+        },
+        sheet: {
+            type: Object as PropType<SheetAttributes | null>,
+            default: null
         }
     },
     emits: ['update:modelValue'],
@@ -591,11 +596,21 @@ export default defineComponent({
                         ]
                     };
                 case 'if':
-                    return { t: 'if', cond: { t: 'bool', v: true }, then: [], else: [] };
+                    return {
+                        t: 'if',
+                        cond: {
+                            t: 'compare',
+                            op: '>=',
+                            l: { t: 'var', name: 'resultado' },
+                            r: { t: 'num', v: 0 }
+                        },
+                        then: [],
+                        else: []
+                    };
                 case 'repeat':
                     return { t: 'repeat', times: { t: 'num', v: 1 }, body: [] };
                 case 'repeat_while':
-                    return { t: 'repeat_while', cond: { t: 'bool', v: true }, body: [] };
+                    return { t: 'repeat_while', cond: { t: 'bool', v: false }, body: [] };
             }
         },
         appendBlock(kind: BlockKind): void {
@@ -959,7 +974,11 @@ export default defineComponent({
             this.testMessages = [];
             this.testMessage = 'Testando...';
 
-            const handle = runMacroExecution({ button, sheet: null, macroId: this.macroId });
+            const handle = runMacroExecution({
+                button,
+                sheet: this.hasSheet ? this.sheet : null,
+                macroId: this.macroId
+            });
 
             this.testHandle = handle;
             const outcome = await handle.promise;
@@ -2198,6 +2217,7 @@ export default defineComponent({
                                     :depth="depth + 1"
                                     nested
                                     :has-sheet="hasSheet"
+                                    :sheet="sheet"
                                     :section-names="sectionNames"
                                     :attribute-options="attributeOptions"
                                     @update:model-value="patchThen(index, $event)"
@@ -2229,6 +2249,7 @@ export default defineComponent({
                                     :depth="depth + 1"
                                     nested
                                     :has-sheet="hasSheet"
+                                    :sheet="sheet"
                                     :section-names="sectionNames"
                                     :attribute-options="attributeOptions"
                                     @update:model-value="patchElse(index, $event)"
@@ -2269,6 +2290,7 @@ export default defineComponent({
                                     :depth="depth + 1"
                                     nested
                                     :has-sheet="hasSheet"
+                                    :sheet="sheet"
                                     :section-names="sectionNames"
                                     :attribute-options="attributeOptions"
                                     @update:model-value="patchBody(index, $event)"

@@ -57,6 +57,29 @@ export interface UserLinkedRealtimeEvent {
     discordUsername: string | null;
 }
 
+export type MacroRealtimeEventType = 'macro.updated' | 'macro.deleted';
+
+/** Minimal payload for macro document changes; clients refetch the canonical state. */
+export interface MacroRealtimeEvent {
+    id: string;
+    type: MacroRealtimeEventType;
+    occurredAt: string;
+    resource: 'macro';
+    resourceId: number;
+    userId: number;
+    version?: string;
+    name?: string;
+}
+
+export interface MacroSubscribePayload {
+    macroId: number;
+}
+
+export interface MacroSubscribeResponse {
+    ok: boolean;
+    code?: 'invalid_macro' | 'macro_not_found' | 'too_many_subscriptions' | 'rate_limited' | 'subscription_cancelled';
+}
+
 export interface UserMergedRealtimeEvent {
     id: string;
     type: 'user.merged';
@@ -77,6 +100,8 @@ export interface ServerToClientEvents {
     'sheet.access_changed': (event: SheetRealtimeEvent) => void;
     'user.linked': (event: UserLinkedRealtimeEvent) => void;
     'user.merged': (event: UserMergedRealtimeEvent) => void;
+    'macro.updated': (event: MacroRealtimeEvent) => void;
+    'macro.deleted': (event: MacroRealtimeEvent) => void;
     'macro.execution.started': (event: MacroExecutionStartedEvent) => void;
     'macro.execution.step': (event: MacroExecutionStepEvent) => void;
     'macro.execution.finished': (event: MacroExecutionFinishedEvent) => void;
@@ -91,6 +116,8 @@ export interface ClientToServerEvents {
         callback: (response: SheetSubscribeResponse) => void
     ) => void;
     'public-sheet.unsubscribe': (payload: SheetSubscribePayload) => void;
+    'macro.subscribe': (payload: MacroSubscribePayload, callback: (response: MacroSubscribeResponse) => void) => void;
+    'macro.unsubscribe': (payload: MacroSubscribePayload) => void;
     'macro.execution.started': (
         payload: MacroExecutionStartPayload,
         callback?: (response: MacroExecutionAck) => void

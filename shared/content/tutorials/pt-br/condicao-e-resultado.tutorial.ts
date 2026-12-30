@@ -39,7 +39,7 @@ export const tutorialCondicaoEResultado: Tutorial = {
                     type: 'callout',
                     label: 'IMPORTANTE',
                     code: 'DICA',
-                    text: 'TESTAR roda o botão sem uma ficha, só com os valores digitados no editor. Nada é gravado até você tocar em SALVAR BOTÃO e, se estiver dentro de uma ficha, em SALVAR na ficha.'
+                    text: 'TESTAR usa o rascunho atual da ficha quando o editor foi aberto pela seção Macro da ficha; na página avulsa do macro, roda sem ficha, só com os valores digitados no editor. Nada é gravado até você tocar em SALVAR BOTÃO e, se estiver dentro de uma ficha, em SALVAR na ficha. Ao adicionar **Se / senão**, a condição já nasce como comparação (`resultado >= 0`).'
                 }
             ]
         },
@@ -52,7 +52,7 @@ export const tutorialCondicaoEResultado: Tutorial = {
                         'Crie ou abra um macro em `/macros`, edite um botão e abra a aba **VISUAL**. Adicione **Definir variável**, dê o nome `rolagem` e escolha o valor **Rolar dados** com `1d20`.',
                         'Toque em **ESCOLHER O QUE ACONTECE** (no celular, **ADICIONAR BLOCO**) e adicione **Se / senão** (grupo **Decisão**). Monte a condição `rolagem > 10` e adicione **Mostrar mensagem** nos ramos **SE** e **SENÃO** (no celular, toque em **SE** ou **SENÃO** para abrir o ramo).',
                         'Adicione **Resultado** com o valor da variável `rolagem`, toque em **TESTAR** e confira o resumo no painel **O BOTÃO VAI FAZER**.',
-                        'Toque em **SALVAR BOTÃO** para salvar o botão. Se o macro estiver em uma ficha, toque em **SALVAR** na ficha.'
+                        'Toque em **SALVAR BOTÃO** para salvar o botão. Ao editar pela ficha, isso grava direto no macro; a seção e o rascunho da ficha ainda dependem de **SALVAR** na ficha.'
                     ]
                 },
                 {
@@ -78,7 +78,7 @@ export const tutorialCondicaoEResultado: Tutorial = {
                 },
                 {
                     type: 'paragraph',
-                    text: 'Variáveis precisam começar com uma letra e usar apenas letras, números e `_`, com até 32 caracteres. Use **Definir variável** antes de ler a variável em outra instrução; caso contrário a execução acusa “Variável não definida”.'
+                    text: 'Variáveis precisam começar com uma letra e usar apenas letras, números e `_`, com até 32 caracteres. Use **Definir variável** antes de ler a variável em outra instrução; caso contrário a execução acusa “Variável não definida”. A exceção é `resultado`, que começa em 0 quando não foi definida e é a variável usada pelo `SE/SENÃO` padrão.'
                 }
             ]
         },
@@ -144,8 +144,8 @@ export const tutorialCondicaoEResultado: Tutorial = {
                         'A condição nunca dá verdadeiro ou nunca dá falso? Confira o nome da variável nos dois lados e o tipo **Comparação**.',
                         '“Variável não definida”: adicione a instrução **Definir variável** antes de usar a variável.',
                         'Esqueceu o **Resultado** no fim? O botão executa, mas não mostra um resultado final; se houver uma rolagem, o resultado cai para o total da última rolagem.',
-                        'Testou e não achou que salvou? **TESTAR** é um rascunho: falta **SALVAR BOTÃO** na aba do editor e, se estiver na ficha, **SALVAR** na ficha.',
-                        'A ação de atributo não funcionou no **TESTAR**: o teste do editor roda sem ficha. Execute o macro dentro de uma seção Macro da ficha para usar atributos reais.'
+                        'Testou e não achou que salvou? **TESTAR** é um rascunho: falta **SALVAR BOTÃO** na aba do editor e, se estiver na ficha, **SALVAR** na ficha (salvar o botão grava no macro; salvar a ficha grava a seção/rascunho).',
+                        'A ação de atributo não funcionou no **TESTAR**: você testou pela página avulsa do macro, que roda sem ficha. Abra o botão pela seção Macro da ficha para testar com o rascunho atual ou execute na própria seção para usar atributos reais.'
                     ]
                 }
             ]

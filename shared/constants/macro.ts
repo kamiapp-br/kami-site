@@ -49,6 +49,8 @@ export const MACRO_PASSWORD_MAX_LENGTH = 64;
 
 /** Tamanho máximo do payload aceito nos eventos de execução em tempo real. */
 export const MACRO_REALTIME_EVENTS_PER_SECOND = 30;
+/** Limite de assinatura/remoção de salas de macro por usuário (acomoda fichas com várias seções). */
+export const MACRO_REALTIME_ROOM_EVENTS_PER_SECOND = 120;
 export const MACRO_REALTIME_TRACE_CHUNK_MAX = 60;
 /** Teto de buffer da conexão Socket.IO (deve acompanhar `maxHttpBufferSize`). */
 export const MACRO_REALTIME_SOCKET_MAX_BYTES = 1024 * 1024;
