@@ -12,10 +12,12 @@ import type {
     MacroUseResponse
 } from '~~/shared/types/macro';
 import type { AuthResponse } from '~~/shared/types/auth';
+import type { MacroRealtimeEvent } from '~~/shared/types/realtime';
 import { formatDate } from '~~/shared/utils/formatting';
 import { errorStatus, serverErrorCode, serverErrorMessage } from '~~/shared/utils/http-error';
 import { notify } from '~/utils/notify';
 import { runMacroExecution, type MacroExecutionHandle } from '~/utils/macro-execution';
+import { connectRealtime, subscribeMacro, unsubscribeMacro, type RealtimeSocket } from '~/utils/realtime';
 import { validateMacroName } from '~/components/Kami/MacroCloneModal.vue';
 import KamiActionSheet from '~/components/Kami/ActionSheet.vue';
 import KamiMacroButtonEditorModal from '~/components/Kami/MacroButtonEditorModal.vue';
@@ -198,6 +200,10 @@ export default defineNuxtComponent({
             cloning: false,
             quota: null as MacroQuota | null,
             quotaLine: '',
+            realtimeSocket: null as RealtimeSocket | null,
+            macroRealtimeSubscribed: false,
+            realtimeRefreshing: false,
+            pendingRealtimeRefresh: false,
             buttonsMax: MACRO_BUTTONS_MAX,
             passwordMinLength: MACRO_PASSWORD_MIN_LENGTH,
             passwordMaxLength: MACRO_PASSWORD_MAX_LENGTH
@@ -233,9 +239,16 @@ export default defineNuxtComponent({
                 unlockDialogScroll();
                 restoreDialogFocus();
             }
+        },
+        realtimeRefreshBlocked(blocked: boolean): void {
+            if (!blocked && this.pendingRealtimeRefresh) {
+                this.pendingRealtimeRefresh = false;
+                void this.refreshDetailFromRealtime();
+            }
         }
     },
     beforeUnmount() {
+        this.stopMacroRealtime();
         this.execHandle?.cancel();
 
         if (this.deleteLocked) {
@@ -253,6 +266,18 @@ export default defineNuxtComponent({
         }
     },
     computed: {
+        realtimeRefreshBlocked(): boolean {
+            return (
+                this.editorOpen ||
+                this.sharingOpen ||
+                this.editingName ||
+                this.hasSharingChanges ||
+                this.savingDocument ||
+                this.savingName ||
+                this.savingSharing ||
+                this.deleting
+            );
+        },
         isOwner(): boolean {
             return Boolean(this.detail?.isOwner);
         },
@@ -325,6 +350,7 @@ export default defineNuxtComponent({
     mounted() {
         this.isPublicDraft = this.detail?.isPublic ?? false;
         this.nameDraft = this.detail?.name ?? '';
+        this.startMacroRealtime();
     },
     methods: {
         formatUpdatedAt(value: string): string {
@@ -484,6 +510,196 @@ export default defineNuxtComponent({
             }
 
             return false;
+        },
+        startMacroRealtime(): void {
+            if (!this.detail || !this.isOwner) {
+                return;
+            }
+
+            const socket = connectRealtime();
+
+            if (!socket) {
+                return;
+            }
+
+            this.realtimeSocket = socket;
+            socket.on('connect', this.handleMacroRealtimeConnect);
+            socket.on('disconnect', this.handleMacroRealtimeDisconnect);
+            socket.on('macro.updated', this.handleMacroRealtimeUpdated);
+            socket.on('macro.deleted', this.handleMacroRealtimeDeleted);
+
+            if (socket.connected) {
+                void this.subscribeMacroRealtime();
+            }
+        },
+        stopMacroRealtime(macroId?: number): void {
+            const socket = this.realtimeSocket;
+            const roomMacroId = macroId ?? this.detail?.id;
+
+            if (socket) {
+                socket.off('connect', this.handleMacroRealtimeConnect);
+                socket.off('disconnect', this.handleMacroRealtimeDisconnect);
+                socket.off('macro.updated', this.handleMacroRealtimeUpdated);
+                socket.off('macro.deleted', this.handleMacroRealtimeDeleted);
+            }
+
+            if (roomMacroId) {
+                unsubscribeMacro(roomMacroId);
+            }
+
+            this.realtimeSocket = null;
+            this.macroRealtimeSubscribed = false;
+            this.pendingRealtimeRefresh = false;
+        },
+        handleMacroRealtimeConnect(): void {
+            if (this.detail && this.isOwner) {
+                void this.subscribeMacroRealtime();
+            }
+        },
+        handleMacroRealtimeDisconnect(): void {
+            this.macroRealtimeSubscribed = false;
+        },
+        async subscribeMacroRealtime(): Promise<void> {
+            if (!this.detail || !this.isOwner || this.macroRealtimeSubscribed) {
+                return;
+            }
+
+            const macroId = this.detail.id;
+            const response = await subscribeMacro(macroId);
+
+            if (!this.detail || this.detail.id !== macroId || !this.realtimeSocket?.connected) {
+                return;
+            }
+
+            this.macroRealtimeSubscribed = Boolean(response?.ok);
+        },
+        applyRealtimeDetail(refreshed: MacroDetail): void {
+            const previousName = this.detail?.name ?? '';
+            const nameChanged = refreshed.name !== previousName;
+
+            this.detail = refreshed;
+
+            if (!this.editingName) {
+                this.nameDraft = refreshed.name;
+            }
+
+            if (!this.sharingOpen) {
+                this.isPublicDraft = refreshed.isPublic;
+                this.passwordDraft = '';
+                this.removeSharingPassword = false;
+            }
+
+            if (nameChanged) {
+                void navigateTo(`/macro/${refreshed.userId}/${encodeURIComponent(refreshed.name)}`, { replace: true });
+            }
+        },
+        handleMacroRemoved(): void {
+            if (this.notFound && !this.detail) {
+                return;
+            }
+
+            const macroId = this.detail?.id;
+
+            if (macroId) {
+                this.stopMacroRealtime(macroId);
+            }
+
+            this.pendingRealtimeRefresh = false;
+
+            if (this.sharingOpen) {
+                this.closeSharingSheet();
+            }
+
+            if (this.deleteTarget) {
+                this.closeDeleteModal();
+            }
+
+            if (this.editorOpen) {
+                this.editorOpen = false;
+                this.editingButton = null;
+                this.editingIndex = null;
+            }
+
+            if (this.codeOpen) {
+                this.codeOpen = false;
+                this.codeButton = null;
+            }
+
+            if (this.cloneOpen) {
+                this.cloneOpen = false;
+            }
+
+            if (this.execOpen) {
+                this.execHandle?.cancel();
+                this.closeExecution();
+            }
+
+            this.macroActionsOpen = false;
+            this.buttonActionsIndex = null;
+            this.detail = null;
+            this.notFound = true;
+            notify.critical('Este macro foi excluído em outra janela.', {
+                action: { label: 'IR PARA MACROS', onClick: () => void navigateTo('/macros') }
+            });
+        },
+        async refreshDetailFromRealtime(): Promise<void> {
+            if (!this.detail || !this.isOwner) {
+                return;
+            }
+
+            if (this.realtimeRefreshing || this.realtimeRefreshBlocked) {
+                this.pendingRealtimeRefresh = true;
+                return;
+            }
+
+            const macroId = this.detail.id;
+
+            this.realtimeRefreshing = true;
+
+            try {
+                const refreshed = await $fetch<MacroDetail>(`/api/macros/${macroId}`);
+
+                if (!this.detail || this.detail.id !== macroId) {
+                    return;
+                }
+
+                if (refreshed.version === this.detail.version) {
+                    return;
+                }
+
+                this.applyRealtimeDetail(refreshed);
+            } catch (error) {
+                if (serverErrorCode(error) === 'macro_not_found') {
+                    this.handleMacroRemoved();
+                } else {
+                    notify.error(serverErrorMessage(error) ?? 'Não foi possível atualizar o macro em tempo real.');
+                }
+            } finally {
+                this.realtimeRefreshing = false;
+
+                if (this.pendingRealtimeRefresh && !this.realtimeRefreshBlocked) {
+                    this.pendingRealtimeRefresh = false;
+                    void this.refreshDetailFromRealtime();
+                }
+            }
+        },
+        handleMacroRealtimeUpdated(event: MacroRealtimeEvent): void {
+            if (!this.detail || !this.isOwner || event.resourceId !== this.detail.id) {
+                return;
+            }
+
+            if (event.version && event.version === this.detail.version) {
+                return;
+            }
+
+            void this.refreshDetailFromRealtime();
+        },
+        handleMacroRealtimeDeleted(event: MacroRealtimeEvent): void {
+            if (!this.detail || !this.isOwner || event.resourceId !== this.detail.id || this.deleting) {
+                return;
+            }
+
+            this.handleMacroRemoved();
         },
         startRename(): void {
             if (!this.detail) {
@@ -918,7 +1134,6 @@ export default defineNuxtComponent({
                     body: { name }
                 });
 
-                this.cloneOpen = false;
                 notify.success('MACRO CLONADO.');
                 await navigateTo(`/macro/${cloned.userId}/${encodeURIComponent(cloned.name)}`);
             } catch (error) {
@@ -926,7 +1141,6 @@ export default defineNuxtComponent({
                 const code = serverErrorCode(error);
 
                 if (status === 401 && code === 'unauthenticated') {
-                    this.cloneOpen = false;
                     await navigateTo(`/entrar?redirecionar=${encodeURIComponent(this.$route.fullPath)}`);
                     return;
                 }
@@ -973,6 +1187,7 @@ export default defineNuxtComponent({
         <div
             class="site-macro-pagina"
             :class="{ 'site-macro-pagina--painel': isOwner }"
+            :data-macro-realtime="macroRealtimeSubscribed ? 'subscribed' : 'pending'"
         >
             <KamiEmptyState
                 v-if="notFound"

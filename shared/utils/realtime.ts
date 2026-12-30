@@ -1,4 +1,5 @@
 import {
+    REALTIME_MACRO_ROOM_PREFIX,
     REALTIME_PUBLIC_SHEET_ROOM_PREFIX,
     REALTIME_SERVICE_ROOM_LIST,
     REALTIME_SHEET_ROOM_PREFIX,
@@ -16,6 +17,10 @@ export function sheetRoom(sheetId: number): string {
 
 export function publicSheetRoom(sheetId: number): string {
     return `${REALTIME_PUBLIC_SHEET_ROOM_PREFIX}${sheetId}`;
+}
+
+export function macroRoom(macroId: number): string {
+    return `${REALTIME_MACRO_ROOM_PREFIX}${macroId}`;
 }
 
 export function isServiceRoom(value: string): value is RealtimeServiceRoom {

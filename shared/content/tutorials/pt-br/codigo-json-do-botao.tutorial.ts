@@ -240,7 +240,7 @@ export const tutorialCodigoJsonDoBotao: Tutorial = {
                         'A execução roda no seu navegador, em um Web Worker, e é sempre um dry-run: nada muda na ficha até você tocar em **APLICAR** (rascunho do editor) ou **SALVAR FICHA** (modo leitura) e, no editor, em **SALVAR**.',
                         'É tudo ou nada: se uma instrução falhar, as alterações anteriores são descartadas e o resultado fica no estado anterior.',
                         'Limites por execução: 5 segundos, 10.000 passos, 1.000 iterações por repetição, 500 entradas no trace e 64 variáveis.',
-                        'Ações que dependem da ficha exigem execução dentro de uma seção Macro da ficha. O botão **TESTAR** do editor de blocos executa sem ficha; a execução na seção Macro usa os dados reais.',
+                        'Ações que dependem da ficha exigem execução dentro de uma seção Macro da ficha. O botão **TESTAR** usa o rascunho atual quando o editor foi aberto pela seção Macro; na página avulsa do macro ele executa sem ficha. A execução na seção Macro usa os dados reais.',
                         'O documento Macro inteiro pode ter até 512.000 bytes; cada botão aceita até 400 blocos e 16 níveis de aninhamento; cada documento tem no máximo 50 botões.'
                     ]
                 },

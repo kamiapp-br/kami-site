@@ -19,7 +19,7 @@ import type {
     SheetStatusValue,
     SheetTableValue
 } from '~~/shared/types/sheet';
-import type { SheetRealtimeEvent } from '~~/shared/types/realtime';
+import type { MacroRealtimeEvent, SheetRealtimeEvent } from '~~/shared/types/realtime';
 import type {
     MacroButton,
     MacroDetail,
@@ -29,8 +29,8 @@ import type {
     MacroQuota,
     MacroTraceEntry
 } from '~~/shared/types/macro';
-import { MACRO_REALTIME_TRACE_CHUNK_MAX, MACRO_TRACE_MAX } from '~~/shared/constants/macro';
-import { macroButtonMode } from '~~/shared/macros/program';
+import { MACRO_BUTTONS_MAX, MACRO_REALTIME_TRACE_CHUNK_MAX, MACRO_TRACE_MAX } from '~~/shared/constants/macro';
+import { cloneButtonWithNewId, macroButtonMode } from '~~/shared/macros/program';
 import { formatDateTime } from '~~/shared/utils/formatting';
 import { SHEET_DESCRIPTION_MAX_LENGTH, SHEET_TEXT_MAX_LENGTH } from '~~/shared/constants/sheet';
 import { errorStatus, serverErrorCode, serverErrorMessage } from '~~/shared/utils/http-error';
@@ -43,8 +43,10 @@ import {
     publishMacroExecutionFinish,
     publishMacroExecutionStart,
     publishMacroExecutionSteps,
+    subscribeMacro,
     subscribePublicSheet,
     subscribeSheet,
+    unsubscribeMacro,
     unsubscribePublicSheet,
     unsubscribeSheet,
     type RealtimeSocket
@@ -84,6 +86,8 @@ interface MacroExecutePayload {
     macroName: string;
     button: MacroButton;
 }
+
+type MacroDocumentMutationResult = 'changed' | 'unchanged' | 'missing' | 'limit';
 
 interface DraftSectionHeader {
     title: SheetAttribute | null;
@@ -862,6 +866,12 @@ export default defineNuxtComponent({
             realtimeSocket: null as RealtimeSocket | null,
             realtimeConnected: false,
             realtimeSubscribed: false,
+            macroSubscribedIds: [] as number[],
+            macroPendingIds: [] as number[],
+            macroRealtimeRefreshing: [] as number[],
+            macroRealtimePendingIds: [] as number[],
+            macroRealtimeRetryTimer: null as ReturnType<typeof setTimeout> | null,
+            realtimeConnectionEpoch: 0,
             publicRealtimeSocket: null as RealtimeSocket | null,
             publicRealtimeSubscribed: false,
             publicTerminalEventId: '',
@@ -874,6 +884,14 @@ export default defineNuxtComponent({
             macroImportOpen: false,
             macroImportSectionName: '',
             macroImportSectionIndex: 0,
+            macroEditorOpen: false,
+            macroEditorLoading: false,
+            macroEditorSaving: false,
+            macroDocumentBusy: false,
+            macroEditorDetail: null as MacroDetail | null,
+            macroEditorButton: null as MacroButton | null,
+            macroEditorButtonId: null as string | null,
+            macroButtonsMax: MACRO_BUTTONS_MAX,
             macroExecutionOpen: false,
             macroExecutionStatus: 'running' as MacroExecutionStatus,
             macroExecutionButton: null as MacroButton | null,
@@ -945,6 +963,29 @@ export default defineNuxtComponent({
 
             return map;
         },
+        referencedMacroIds(): number[] {
+            return this.macroIdsOfSections(this.sections);
+        },
+        macroRoomIds(): number[] {
+            const ids: number[] = [];
+            const referenced = this.referencedMacroIds;
+
+            for (const binding of this.macroBindings) {
+                if (binding.macroId <= 0 || binding.missing || !binding.macro) {
+                    continue;
+                }
+
+                if (!referenced.includes(binding.macroId)) {
+                    continue;
+                }
+
+                if (!ids.includes(binding.macroId)) {
+                    ids.push(binding.macroId);
+                }
+            }
+
+            return ids;
+        },
         activeMacroRefId(): number {
             return this.activeSection ? this.macroRefIdOf(this.activeSection) : 0;
         },
@@ -960,6 +1001,65 @@ export default defineNuxtComponent({
         },
         activeMacroDocument(): MacroDocument {
             return this.activeMacroBinding?.macro?.document ?? { version: 1, buttons: [] };
+        },
+        activeMacroButtonCount(): number {
+            return this.activeMacroDocument.buttons.length;
+        },
+        macroButtonsAtLimit(): boolean {
+            return this.activeMacroButtonCount >= MACRO_BUTTONS_MAX;
+        },
+        macroEditorMacroName(): string {
+            return this.macroEditorDetail?.name || this.activeMacroBinding?.macro?.name || 'MACRO';
+        },
+        macroTargetSectionNames(): string[] {
+            const names: string[] = [];
+
+            for (const section of this.sections) {
+                if (section.type === 6) {
+                    continue;
+                }
+
+                const name = section.name.trim();
+
+                if (name && !names.includes(name)) {
+                    names.push(name);
+                }
+            }
+
+            return names;
+        },
+        macroTargetAttributeOptions(): Record<string, string[]> {
+            const options = new Map<string, string[]>();
+
+            for (const section of this.sections) {
+                if (section.type === 6) {
+                    continue;
+                }
+
+                const sectionName = section.name.trim();
+
+                if (!sectionName) {
+                    continue;
+                }
+
+                const list = options.get(sectionName) ?? [];
+
+                options.set(sectionName, list);
+
+                for (const attribute of section.attributes) {
+                    if (attribute.type === 7) {
+                        continue;
+                    }
+
+                    const attributeName = attribute.name.trim();
+
+                    if (attributeName && !list.includes(attributeName)) {
+                        list.push(attributeName);
+                    }
+                }
+            }
+
+            return Object.fromEntries(options);
         },
         activeLayout(): DraftSectionLayout {
             return this.layoutOf(this.activeSectionIndex);
@@ -1120,8 +1220,13 @@ export default defineNuxtComponent({
             return Boolean(this.publicSheet || this.publicRequiresPassword || this.publicUnavailable);
         },
         protectedMacrosWarning(): string {
+            const referenced = this.referencedMacroIds;
             const count = this.macroBindings.filter(
-                binding => binding.macro && (!binding.macro.isPublic || binding.macro.hasPassword)
+                binding =>
+                    referenced.includes(binding.macroId) &&
+                    !binding.missing &&
+                    binding.macro &&
+                    (!binding.macro.isPublic || binding.macro.hasPassword)
             ).length;
 
             if (count <= 0) {
@@ -1137,12 +1242,16 @@ export default defineNuxtComponent({
         'sheet.id'(next: number | undefined, previous: number | undefined): void {
             if (previous && previous !== next) {
                 unsubscribeSheet(previous);
+                this.clearMacroRealtimeRooms();
             }
 
             if (next && next !== previous) {
                 this.realtimeSubscribed = false;
                 void this.subscribeRealtimeSheet(next);
             }
+        },
+        macroRoomIds(): void {
+            this.syncMacroRealtimeRooms();
         },
         activeDialog(next: EditorDialog | null, previous: EditorDialog | null): void {
             if (next === previous) {
@@ -1248,9 +1357,12 @@ export default defineNuxtComponent({
             socket.on('disconnect', this.handleRealtimeDisconnect);
             socket.on('sheet.updated', this.handleRealtimeSheetUpdated);
             socket.on('sheet.deleted', this.handleRealtimeSheetDeleted);
+            socket.on('macro.updated', this.handleRealtimeMacroUpdated);
+            socket.on('macro.deleted', this.handleRealtimeMacroDeleted);
 
             if (socket.connected) {
                 void this.subscribeRealtimeSheet(this.sheet.id);
+                this.syncMacroRealtimeRooms();
             }
         },
         stopRealtime(): void {
@@ -1262,26 +1374,221 @@ export default defineNuxtComponent({
                 socket.off('disconnect', this.handleRealtimeDisconnect);
                 socket.off('sheet.updated', this.handleRealtimeSheetUpdated);
                 socket.off('sheet.deleted', this.handleRealtimeSheetDeleted);
+                socket.off('macro.updated', this.handleRealtimeMacroUpdated);
+                socket.off('macro.deleted', this.handleRealtimeMacroDeleted);
             }
 
             if (sheetId) {
                 unsubscribeSheet(sheetId);
             }
 
+            this.clearMacroRealtimeRooms();
+            this.macroRealtimeRefreshing = [];
+            this.macroRealtimePendingIds = [];
             this.realtimeSocket = null;
             this.realtimeConnected = false;
             this.realtimeSubscribed = false;
         },
         handleRealtimeConnect(): void {
             this.realtimeConnected = true;
+            this.realtimeConnectionEpoch += 1;
 
             if (this.sheet) {
                 void this.subscribeRealtimeSheet(this.sheet.id);
+                this.syncMacroRealtimeRooms();
             }
         },
         handleRealtimeDisconnect(): void {
             this.realtimeConnected = false;
             this.realtimeSubscribed = false;
+            this.realtimeConnectionEpoch += 1;
+            this.macroSubscribedIds = [];
+            this.macroPendingIds = [];
+            this.clearMacroRealtimeRetry();
+        },
+        clearMacroRealtimeRetry(): void {
+            if (this.macroRealtimeRetryTimer !== null) {
+                clearTimeout(this.macroRealtimeRetryTimer);
+                this.macroRealtimeRetryTimer = null;
+            }
+        },
+        scheduleMacroRealtimeRetry(): void {
+            if (this.macroRealtimeRetryTimer !== null) {
+                return;
+            }
+
+            this.macroRealtimeRetryTimer = setTimeout(() => {
+                this.macroRealtimeRetryTimer = null;
+                this.syncMacroRealtimeRooms();
+            }, 3000);
+        },
+        clearMacroRealtimeRooms(): void {
+            const macroIds = new Set([...this.macroSubscribedIds, ...this.macroPendingIds]);
+
+            this.clearMacroRealtimeRetry();
+
+            for (const macroId of macroIds) {
+                unsubscribeMacro(macroId);
+            }
+
+            this.macroSubscribedIds = [];
+            this.macroPendingIds = [];
+        },
+        syncMacroRealtimeRooms(): void {
+            if (!this.realtimeSocket?.connected) {
+                return;
+            }
+
+            const desired = this.macroRoomIds;
+
+            for (const macroId of [...this.macroSubscribedIds]) {
+                if (!desired.includes(macroId)) {
+                    unsubscribeMacro(macroId);
+                    this.macroSubscribedIds = this.macroSubscribedIds.filter(id => id !== macroId);
+                }
+            }
+
+            for (const macroId of desired) {
+                if (!this.macroSubscribedIds.includes(macroId) && !this.macroPendingIds.includes(macroId)) {
+                    void this.subscribeMacroRealtimeRoom(macroId);
+                }
+            }
+        },
+        async subscribeMacroRealtimeRoom(macroId: number): Promise<void> {
+            const socket = this.realtimeSocket;
+            const epoch = this.realtimeConnectionEpoch;
+
+            this.macroPendingIds = [...this.macroPendingIds, macroId];
+
+            try {
+                const response = await subscribeMacro(macroId);
+                const ok = Boolean(response?.ok);
+
+                if (
+                    !socket?.connected ||
+                    this.realtimeSocket !== socket ||
+                    this.realtimeConnectionEpoch !== epoch ||
+                    !this.macroRoomIds.includes(macroId)
+                ) {
+                    if (ok) {
+                        unsubscribeMacro(macroId);
+                    }
+
+                    return;
+                }
+
+                if (ok && !this.macroSubscribedIds.includes(macroId)) {
+                    this.macroSubscribedIds = [...this.macroSubscribedIds, macroId];
+                }
+
+                if (
+                    !ok &&
+                    response?.code !== 'macro_not_found' &&
+                    response?.code !== 'invalid_macro' &&
+                    response?.code !== 'subscription_cancelled'
+                ) {
+                    this.scheduleMacroRealtimeRetry();
+                }
+            } finally {
+                this.macroPendingIds = this.macroPendingIds.filter(id => id !== macroId);
+            }
+        },
+        markMacroBindingMissing(macroId: number): void {
+            const binding = this.macroBindings.find(item => item.macroId === macroId);
+
+            if (!binding) {
+                return;
+            }
+
+            binding.missing = true;
+            delete binding.macro;
+
+            if (this.macroEditorDetail?.id === macroId) {
+                this.resetMacroEditor();
+            }
+        },
+        async refreshMacroBindingFromRealtime(macroId: number): Promise<void> {
+            if (!this.referencedMacroIds.includes(macroId)) {
+                return;
+            }
+
+            const binding = this.macroBindings.find(item => item.macroId === macroId);
+
+            if (!binding || binding.missing) {
+                return;
+            }
+
+            if (this.macroRealtimeRefreshing.includes(macroId)) {
+                if (!this.macroRealtimePendingIds.includes(macroId)) {
+                    this.macroRealtimePendingIds = [...this.macroRealtimePendingIds, macroId];
+                }
+
+                return;
+            }
+
+            this.macroRealtimeRefreshing = [...this.macroRealtimeRefreshing, macroId];
+
+            try {
+                const detail = await $fetch<MacroDetail>(`/api/macros/${macroId}`);
+
+                if (!this.referencedMacroIds.includes(macroId)) {
+                    return;
+                }
+
+                const current = this.macroBindings.find(item => item.macroId === macroId);
+
+                if (!current || current.missing) {
+                    return;
+                }
+
+                this.syncMacroBindingFromDetail(detail);
+            } catch (error) {
+                if (serverErrorCode(error) === 'macro_not_found') {
+                    this.markMacroBindingMissing(macroId);
+                } else {
+                    notify.warning('Não foi possível atualizar o macro em tempo real.');
+                }
+            } finally {
+                this.macroRealtimeRefreshing = this.macroRealtimeRefreshing.filter(id => id !== macroId);
+
+                if (this.macroRealtimePendingIds.includes(macroId)) {
+                    this.macroRealtimePendingIds = this.macroRealtimePendingIds.filter(id => id !== macroId);
+                    void this.refreshMacroBindingFromRealtime(macroId);
+                }
+            }
+        },
+        handleRealtimeMacroUpdated(event: MacroRealtimeEvent): void {
+            if (!this.sheet || event.resourceId <= 0 || !this.referencedMacroIds.includes(event.resourceId)) {
+                return;
+            }
+
+            const binding = this.macroBindings.find(item => item.macroId === event.resourceId);
+
+            if (!binding || binding.missing || !binding.macro) {
+                return;
+            }
+
+            if (event.version && binding.macro.updatedAt === event.version) {
+                return;
+            }
+
+            void this.refreshMacroBindingFromRealtime(event.resourceId);
+        },
+        handleRealtimeMacroDeleted(event: MacroRealtimeEvent): void {
+            if (!this.sheet || event.resourceId <= 0 || !this.referencedMacroIds.includes(event.resourceId)) {
+                return;
+            }
+
+            const binding = this.macroBindings.find(item => item.macroId === event.resourceId);
+
+            if (!binding || binding.missing) {
+                return;
+            }
+
+            const name = binding.macro?.name ?? 'MACRO';
+
+            this.markMacroBindingMissing(event.resourceId);
+            notify.warning(`O macro "${name}" foi excluído em outra janela.`);
         },
         async subscribeRealtimeSheet(sheetId: number): Promise<void> {
             const subscribed = await subscribeSheet(sheetId);
@@ -1597,6 +1904,23 @@ export default defineNuxtComponent({
 
             return typeof macroId === 'number' && Number.isFinite(macroId) ? Math.trunc(macroId) : 0;
         },
+        macroIdsOfSections(sections: SheetSection[]): number[] {
+            const ids: number[] = [];
+
+            for (const section of sections) {
+                if (section.type !== 6) {
+                    continue;
+                }
+
+                const macroId = this.macroRefIdOf(section);
+
+                if (macroId > 0 && !ids.includes(macroId)) {
+                    ids.push(macroId);
+                }
+            }
+
+            return ids;
+        },
         macroBindingForSection(section: SheetSection): SheetMacroBinding | undefined {
             const macroId = this.macroRefIdOf(section);
 
@@ -1642,12 +1966,15 @@ export default defineNuxtComponent({
 
             section.attributes = [{ name: 'Macro', type: 7, value: { macroId: macro.id }, position: 0 }];
             const layout = this.ensureLayout(this.macroImportSectionIndex);
+            const referenced = new Set(this.macroIdsOfSections(this.sections));
 
             layout.spans = [1];
             layout.rowSpans = [1];
             layout.header = null;
             this.macroBindings = [
-                ...this.macroBindings.filter(binding => binding.macroId !== macro.id),
+                ...this.macroBindings.filter(
+                    binding => binding.macroId !== macro.id && referenced.has(binding.macroId)
+                ),
                 {
                     macroId: macro.id,
                     missing: false,
@@ -1663,6 +1990,344 @@ export default defineNuxtComponent({
             ];
             this.macroImportOpen = false;
             notify.success('MACRO IMPORTADO.');
+        },
+        async loadMacroEditorDetail(macroId: number): Promise<MacroDetail | null> {
+            try {
+                return await $fetch<MacroDetail>(`/api/macros/${macroId}`);
+            } catch (error) {
+                if (serverErrorCode(error) === 'macro_not_found') {
+                    this.markMacroBindingMissing(macroId);
+                    notify.error('Este macro não existe mais.');
+                } else {
+                    notify.error(serverErrorMessage(error) ?? 'Não foi possível abrir o macro.');
+                }
+
+                return null;
+            }
+        },
+        syncMacroBindingFromDetail(detail: MacroDetail): void {
+            const binding: SheetMacroBinding = {
+                macroId: detail.id,
+                missing: false,
+                macro: {
+                    id: detail.id,
+                    name: detail.name,
+                    isPublic: detail.isPublic,
+                    hasPassword: detail.hasPassword,
+                    document: detail.document,
+                    updatedAt: detail.updatedAt
+                }
+            };
+            const index = this.macroBindings.findIndex(item => item.macroId === detail.id);
+
+            if (index >= 0) {
+                this.macroBindings.splice(index, 1, binding);
+            } else {
+                this.macroBindings.push(binding);
+            }
+        },
+        resetMacroEditor(): void {
+            this.macroEditorOpen = false;
+            this.macroEditorDetail = null;
+            this.macroEditorButton = null;
+            this.macroEditorButtonId = null;
+        },
+        async openNewMacroButton(): Promise<void> {
+            const macroId = this.activeMacroRefId;
+
+            if (
+                !this.activeSection ||
+                this.activeSection.type !== 6 ||
+                macroId <= 0 ||
+                this.activeMacroMissing ||
+                this.macroEditorLoading ||
+                this.macroEditorSaving ||
+                this.macroDocumentBusy
+            ) {
+                return;
+            }
+
+            if (this.macroButtonsAtLimit) {
+                notify.warning(`O macro já tem ${MACRO_BUTTONS_MAX} botões.`);
+                return;
+            }
+
+            this.macroEditorLoading = true;
+
+            try {
+                const detail = await this.loadMacroEditorDetail(macroId);
+
+                if (!detail) {
+                    return;
+                }
+
+                this.syncMacroBindingFromDetail(detail);
+
+                if (detail.document.buttons.length >= MACRO_BUTTONS_MAX) {
+                    notify.warning(`O macro já tem ${MACRO_BUTTONS_MAX} botões.`);
+                    return;
+                }
+
+                this.macroEditorDetail = detail;
+                this.macroEditorButton = null;
+                this.macroEditorButtonId = null;
+                this.macroEditorOpen = true;
+            } finally {
+                this.macroEditorLoading = false;
+            }
+        },
+        async openEditMacroButton(button: MacroButton): Promise<void> {
+            const macroId = this.activeMacroRefId;
+
+            if (
+                !this.activeSection ||
+                this.activeSection.type !== 6 ||
+                macroId <= 0 ||
+                this.activeMacroMissing ||
+                this.macroEditorLoading ||
+                this.macroEditorSaving ||
+                this.macroDocumentBusy
+            ) {
+                return;
+            }
+
+            this.macroEditorLoading = true;
+
+            try {
+                const detail = await this.loadMacroEditorDetail(macroId);
+
+                if (!detail) {
+                    return;
+                }
+
+                this.syncMacroBindingFromDetail(detail);
+
+                const current = detail.document.buttons.find(item => item.id === button.id);
+
+                if (!current) {
+                    notify.warning('Este botão não existe mais no macro. A lista foi atualizada.');
+                    return;
+                }
+
+                this.macroEditorDetail = detail;
+                this.macroEditorButton = JSON.parse(JSON.stringify(current)) as MacroButton;
+                this.macroEditorButtonId = current.id;
+                this.macroEditorOpen = true;
+            } finally {
+                this.macroEditorLoading = false;
+            }
+        },
+        async handleMacroEditorConflict(macroId: number): Promise<void> {
+            const fresh = await this.loadMacroEditorDetail(macroId);
+
+            if (!fresh) {
+                if (this.activeMacroMissing) {
+                    this.resetMacroEditor();
+                }
+
+                return;
+            }
+
+            this.macroEditorDetail = fresh;
+            this.syncMacroBindingFromDetail(fresh);
+
+            if (
+                this.macroEditorButtonId !== null &&
+                !fresh.document.buttons.some(item => item.id === this.macroEditorButtonId)
+            ) {
+                this.resetMacroEditor();
+                notify.warning('Este botão foi excluído em outra janela. O macro foi atualizado.');
+                return;
+            }
+
+            notify.critical('O macro foi alterado em outra janela. Revise o botão e toque em SALVAR BOTÃO novamente.');
+        },
+        async saveMacroButton(button: MacroButton): Promise<void> {
+            const detail = this.macroEditorDetail;
+
+            if (!detail || this.macroEditorSaving) {
+                return;
+            }
+
+            const editingId = this.macroEditorButtonId;
+
+            this.macroEditorSaving = true;
+
+            try {
+                const document = JSON.parse(JSON.stringify(detail.document)) as MacroDocument;
+
+                if (editingId === null) {
+                    if (document.buttons.length >= MACRO_BUTTONS_MAX) {
+                        notify.warning(`O macro já tem ${MACRO_BUTTONS_MAX} botões.`);
+                        return;
+                    }
+
+                    document.buttons.push(button);
+                } else {
+                    const index = document.buttons.findIndex(item => item.id === editingId);
+
+                    if (index < 0) {
+                        notify.warning('Este botão não existe mais no macro. Feche o editor e tente novamente.');
+                        return;
+                    }
+
+                    document.buttons[index] = { ...button, id: editingId };
+                }
+
+                const updated = await $fetch<MacroDetail>(`/api/macros/${detail.id}`, {
+                    method: 'PATCH',
+                    body: { document, version: detail.version }
+                });
+
+                this.syncMacroBindingFromDetail(updated);
+                this.resetMacroEditor();
+                notify.success('BOTÃO SALVO NO MACRO.');
+            } catch (error) {
+                if (serverErrorCode(error) === 'macro_conflict') {
+                    await this.handleMacroEditorConflict(detail.id);
+                    return;
+                }
+
+                notify.error(serverErrorMessage(error) ?? 'Não foi possível salvar o botão no macro.');
+            } finally {
+                this.macroEditorSaving = false;
+            }
+        },
+        async mutateMacroDocument(
+            macroId: number,
+            mutate: (document: MacroDocument) => MacroDocumentMutationResult
+        ): Promise<void> {
+            if (this.macroDocumentBusy) {
+                return;
+            }
+
+            this.macroDocumentBusy = true;
+
+            try {
+                const detail = await this.loadMacroEditorDetail(macroId);
+
+                if (!detail) {
+                    return;
+                }
+
+                const document = JSON.parse(JSON.stringify(detail.document)) as MacroDocument;
+                const result = mutate(document);
+
+                if (result === 'missing') {
+                    this.syncMacroBindingFromDetail(detail);
+                    notify.warning('Este botão não existe mais no macro. A lista foi atualizada.');
+                    return;
+                }
+
+                if (result === 'limit') {
+                    this.syncMacroBindingFromDetail(detail);
+                    notify.warning(`O macro já tem ${MACRO_BUTTONS_MAX} botões.`);
+                    return;
+                }
+
+                if (result === 'unchanged') {
+                    this.syncMacroBindingFromDetail(detail);
+                    return;
+                }
+
+                const updated = await $fetch<MacroDetail>(`/api/macros/${macroId}`, {
+                    method: 'PATCH',
+                    body: { document, version: detail.version }
+                });
+
+                this.syncMacroBindingFromDetail(updated);
+            } catch (error) {
+                if (serverErrorCode(error) === 'macro_conflict') {
+                    const fresh = await this.loadMacroEditorDetail(macroId);
+
+                    if (fresh) {
+                        this.syncMacroBindingFromDetail(fresh);
+                    }
+
+                    notify.critical('O macro foi alterado em outra janela. A lista foi atualizada; tente novamente.');
+                    return;
+                }
+
+                notify.error(serverErrorMessage(error) ?? 'Não foi possível salvar o macro.');
+            } finally {
+                this.macroDocumentBusy = false;
+            }
+        },
+        async moveMacroButton(button: MacroButton, direction: -1 | 1): Promise<void> {
+            const macroId = this.activeMacroRefId;
+
+            if (!this.activeSection || this.activeSection.type !== 6 || macroId <= 0 || this.activeMacroMissing) {
+                return;
+            }
+
+            await this.mutateMacroDocument(macroId, document => {
+                const index = document.buttons.findIndex(item => item.id === button.id);
+
+                if (index < 0) {
+                    return 'missing';
+                }
+
+                const target = index + direction;
+
+                if (target < 0 || target >= document.buttons.length) {
+                    return 'unchanged';
+                }
+
+                const [item] = document.buttons.splice(index, 1);
+
+                if (!item) {
+                    return 'unchanged';
+                }
+
+                document.buttons.splice(target, 0, item);
+                return 'changed';
+            });
+        },
+        async duplicateMacroButton(button: MacroButton): Promise<void> {
+            const macroId = this.activeMacroRefId;
+
+            if (!this.activeSection || this.activeSection.type !== 6 || macroId <= 0 || this.activeMacroMissing) {
+                return;
+            }
+
+            await this.mutateMacroDocument(macroId, document => {
+                const index = document.buttons.findIndex(item => item.id === button.id);
+
+                if (index < 0) {
+                    return 'missing';
+                }
+
+                if (document.buttons.length >= MACRO_BUTTONS_MAX) {
+                    return 'limit';
+                }
+
+                const current = document.buttons[index];
+
+                if (!current) {
+                    return 'missing';
+                }
+
+                document.buttons.splice(index + 1, 0, cloneButtonWithNewId(current));
+                return 'changed';
+            });
+        },
+        async deleteMacroButton(button: MacroButton): Promise<void> {
+            const macroId = this.activeMacroRefId;
+
+            if (!this.activeSection || this.activeSection.type !== 6 || macroId <= 0 || this.activeMacroMissing) {
+                return;
+            }
+
+            await this.mutateMacroDocument(macroId, document => {
+                const index = document.buttons.findIndex(item => item.id === button.id);
+
+                if (index < 0) {
+                    return 'missing';
+                }
+
+                document.buttons.splice(index, 1);
+                return 'changed';
+            });
         },
         handleMacroExecuteFromSheet(payload: MacroExecutePayload): void {
             void this.executeMacroButton(payload);
@@ -3908,6 +4573,7 @@ export default defineNuxtComponent({
             class="site-painel-pagina"
             :data-realtime-status="realtimeConnected ? 'connected' : 'offline'"
             :data-realtime-sheet="realtimeSubscribed ? 'subscribed' : 'pending'"
+            :data-macro-rooms="macroSubscribedIds.join(' ')"
         >
             <KamiEmptyState
                 v-if="needsLogin"
@@ -4332,7 +4998,8 @@ export default defineNuxtComponent({
                                 >
                                     <template v-if="activeMacroRefId === 0">
                                         <p class="site-painel__nota">
-                                            Nenhum macro escolhido ainda. Escolha um documento para esta seção.
+                                            Nenhum macro escolhido ainda. Escolha ou crie um macro para esta seção;
+                                            depois você adiciona e edita os botões aqui mesmo.
                                         </p>
                                         <div class="site-editor__acoes">
                                             <KamiButton
@@ -4377,6 +5044,29 @@ export default defineNuxtComponent({
                                         <div class="site-editor__acoes site-editor__macro-acoes">
                                             <KamiButton
                                                 size="sm"
+                                                variant="primary"
+                                                :disabled="
+                                                    macroButtonsAtLimit ||
+                                                    macroEditorLoading ||
+                                                    macroEditorSaving ||
+                                                    macroDocumentBusy
+                                                "
+                                                :title="
+                                                    macroButtonsAtLimit
+                                                        ? `O macro já tem ${macroButtonsMax} botões.`
+                                                        : undefined
+                                                "
+                                                @click="openNewMacroButton"
+                                            >
+                                                <KamiIcon
+                                                    name="plus"
+                                                    :size="16"
+                                                />
+                                                ADICIONAR BOTÃO
+                                            </KamiButton>
+                                            <KamiButton
+                                                size="sm"
+                                                :disabled="macroEditorLoading || macroEditorSaving || macroDocumentBusy"
                                                 @click="openMacroImport(activeSection.name, activeSectionIndex)"
                                             >
                                                 TROCAR MACRO
@@ -4387,21 +5077,35 @@ export default defineNuxtComponent({
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                             >
-                                                ABRIR DOCUMENTO<span class="kami-sr-only">
-                                                    (abre em nova aba; alterações não salvas da ficha não são enviadas
-                                                    para o documento)</span
+                                                ABRIR MACRO<span class="kami-sr-only">
+                                                    (abre a página do macro em nova aba; alterações não salvas da ficha
+                                                    não são enviadas para o macro)</span
                                                 >
                                             </a>
                                         </div>
+                                        <p class="site-editor__inspetor-hint">
+                                            {{ activeMacroButtonCount }} / {{ macroButtonsMax }} botões. Os botões usam
+                                            as seções e atributos desta ficha, inclusive alterações ainda não salvas no
+                                            rascunho. Salvar um botão grava direto no macro e vale para todas as fichas
+                                            que o usam; para gravar esta seção, toque em SALVAR na ficha. Nome,
+                                            compartilhamento e exclusão do macro ficam em ABRIR MACRO.
+                                        </p>
                                         <KamiMacroSectionView
                                             :macro-name="activeMacroBinding?.macro?.name ?? 'MACRO'"
                                             :document="activeMacroDocument"
                                             :missing="activeMacroMissing"
                                             :can-execute="true"
+                                            editable
+                                            :edit-busy="macroDocumentBusy"
                                             :show-header="false"
                                             :executing-button-id="executingMacroButtonId"
                                             @execute="handleMacroExecuteFromSection(activeSection, $event)"
                                             @cancel-execute="cancelMacroExecution"
+                                            @edit="openEditMacroButton"
+                                            @move-up="moveMacroButton($event, -1)"
+                                            @move-down="moveMacroButton($event, 1)"
+                                            @duplicate="duplicateMacroButton"
+                                            @delete="deleteMacroButton"
                                         />
                                     </template>
                                 </div>
@@ -5595,8 +6299,9 @@ export default defineNuxtComponent({
                                             v-if="activeSection.type === 6"
                                             class="site-editor__inspetor-hint"
                                         >
-                                            SEÇÃO MACRO: BLOCO ÚNICO, SEM GRADE DE ATRIBUTOS. ESCOLHA OU TROQUE O
-                                            DOCUMENTO NO MODO EDITAR.
+                                            SEÇÃO MACRO: BLOCO ÚNICO, SEM GRADE DE ATRIBUTOS. ADICIONE, EDITE OU TROQUE
+                                            OS BOTÕES NO MODO EDITAR; NOME, COMPARTILHAMENTO E EXCLUSÃO FICAM EM ABRIR
+                                            MACRO.
                                         </p>
 
                                         <section class="site-editor__inspetor-grupo">
@@ -6023,6 +6728,19 @@ export default defineNuxtComponent({
                     :quota="macroQuota"
                     @imported="handleMacroImported"
                     @close="macroImportOpen = false"
+                />
+
+                <KamiMacroButtonEditorModal
+                    v-model:open="macroEditorOpen"
+                    :button="macroEditorButton"
+                    :macro-name="macroEditorMacroName"
+                    :has-sheet="true"
+                    :sheet="previewAttributes"
+                    :section-names="macroTargetSectionNames"
+                    :attribute-options="macroTargetAttributeOptions"
+                    :macro-id="activeMacroRefId || undefined"
+                    @save="saveMacroButton"
+                    @close="resetMacroEditor"
                 />
 
                 <KamiMacroExecutionModal

@@ -10,6 +10,9 @@ export const REALTIME_SHEET_ROOM_PREFIX = 'sheet-';
 /** Prefix for the read-only room of a public sheet. */
 export const REALTIME_PUBLIC_SHEET_ROOM_PREFIX = 'public-sheet-';
 
+/** Prefix for the owner room of a macro document. */
+export const REALTIME_MACRO_ROOM_PREFIX = 'macro-';
+
 /** Rooms consumed by trusted services such as the Discord bot. */
 export const REALTIME_SERVICE_ROOMS = {
     sheets: 'service:sheets',
@@ -29,6 +32,8 @@ export const REALTIME_EVENTS = {
     sheetAccessChanged: 'sheet.access_changed',
     userLinked: 'user.linked',
     userMerged: 'user.merged',
+    macroUpdated: 'macro.updated',
+    macroDeleted: 'macro.deleted',
     macroExecutionStarted: 'macro.execution.started',
     macroExecutionStep: 'macro.execution.step',
     macroExecutionFinished: 'macro.execution.finished'
@@ -40,6 +45,8 @@ export const REALTIME_CLIENT_EVENTS = {
     unsubscribeSheet: 'sheet.unsubscribe',
     subscribePublicSheet: 'public-sheet.subscribe',
     unsubscribePublicSheet: 'public-sheet.unsubscribe',
+    subscribeMacro: 'macro.subscribe',
+    unsubscribeMacro: 'macro.unsubscribe',
     macroExecutionStarted: 'macro.execution.started',
     macroExecutionStep: 'macro.execution.step',
     macroExecutionFinished: 'macro.execution.finished'

@@ -448,7 +448,6 @@ export default defineNuxtComponent({
                     }
                 });
 
-                this.cloneOpen = false;
                 notify.success('FICHA CLONADA.');
                 await navigateTo(sheetPath(result.sheet.userId, result.sheet.name));
             } catch (error) {
@@ -456,7 +455,6 @@ export default defineNuxtComponent({
                 const code = serverErrorCode(error);
 
                 if (status === 401) {
-                    this.cloneOpen = false;
                     await navigateTo(`/entrar?redirecionar=${encodeURIComponent(this.$route.fullPath)}`);
                     return;
                 }

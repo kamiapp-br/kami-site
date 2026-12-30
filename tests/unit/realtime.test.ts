@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REALTIME_SERVICE_ROOMS } from '../../shared/constants/realtime';
-import { publicSheetRoom, sheetRoom, userRoom } from '../../shared/utils/realtime';
+import { macroRoom, publicSheetRoom, sheetRoom, userRoom } from '../../shared/utils/realtime';
 import {
+    buildMacroRealtimeEvent,
     buildSheetRealtimeEvent,
     disconnectUserSessions,
+    emitMacroDeleted,
     emitMacroExecutionFinished,
     emitMacroExecutionStarted,
     emitMacroExecutionStep,
+    emitMacroUpdated,
     emitSheetUnpublished,
     emitSheetUpdated,
     setRealtimeServer,
@@ -140,6 +143,49 @@ describe('eventos de tempo real', () => {
         expect(disconnectOtherUser).not.toHaveBeenCalled();
     });
 
+    it('monta e emite atualização de macro apenas para a sala do macro', () => {
+        const emit = vi.fn();
+        const chain = { to: vi.fn(), emit };
+        chain.to.mockReturnValue(chain);
+        setRealtimeServer(chain as unknown as RealtimeServer);
+
+        const macro = {
+            id: 10,
+            userId: 42,
+            version: '2026-11-06T12:00:00.000Z',
+            name: 'Golpe'
+        };
+        const event = buildMacroRealtimeEvent('macro.updated', macro, {
+            id: 'macro-evt-1',
+            now: new Date('2026-11-06T15:00:00Z')
+        });
+
+        expect(event).toEqual({
+            id: 'macro-evt-1',
+            type: 'macro.updated',
+            occurredAt: '2026-11-06T15:00:00.000Z',
+            resource: 'macro',
+            resourceId: 10,
+            userId: 42,
+            version: macro.version,
+            name: 'Golpe'
+        });
+        expect(emitMacroUpdated(macro)).toBe(true);
+        expect(chain.to).toHaveBeenCalledWith(macroRoom(10));
+        expect(emit).toHaveBeenCalledWith(
+            'macro.updated',
+            expect.objectContaining({ resourceId: 10, userId: 42, version: macro.version, name: 'Golpe' })
+        );
+
+        emit.mockClear();
+        expect(emitMacroDeleted(10, 42, macro.version, 'Golpe')).toBe(true);
+        expect(chain.to).toHaveBeenCalledWith(macroRoom(10));
+        expect(emit).toHaveBeenCalledWith(
+            'macro.deleted',
+            expect.objectContaining({ resourceId: 10, userId: 42, version: macro.version, name: 'Golpe' })
+        );
+    });
+
     it('emite execução de macro para a ficha e para a sala pública quando publicada', () => {
         const emit = vi.fn();
         const chain = { to: vi.fn(), emit };
@@ -196,6 +242,7 @@ describe('eventos de tempo real', () => {
         expect(userRoom(42)).toBe('user-42');
         expect(sheetRoom(7)).toBe('sheet-7');
         expect(publicSheetRoom(7)).toBe('public-sheet-7');
+        expect(macroRoom(10)).toBe('macro-10');
     });
 
     it('emite término de macro só para a ficha quando privada e inclui a sala pública quando publicada', () => {
@@ -283,6 +330,8 @@ describe('eventos de tempo real', () => {
             mode: 'blocks' as const
         };
 
+        expect(emitMacroUpdated({ id: 10, userId: 42, version: sheet.version, name: 'Golpe' })).toBe(false);
+        expect(emitMacroDeleted(10, 42, sheet.version)).toBe(false);
         expect(emitMacroExecutionStarted(event, true)).toBe(false);
         expect(
             emitMacroExecutionStep(

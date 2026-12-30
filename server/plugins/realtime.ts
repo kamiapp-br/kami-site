@@ -15,16 +15,18 @@ import type {
 import type {
     ClientToServerEvents,
     InterServerEvents,
+    MacroSubscribeResponse,
     RealtimeSocketData,
     ServerToClientEvents
 } from '~~/shared/types/realtime';
-import { publicSheetRoom, sheetRoom, userRoom } from '~~/shared/utils/realtime';
+import { macroRoom, publicSheetRoom, sheetRoom, userRoom } from '~~/shared/utils/realtime';
 import {
     isMacroExecutionFinishTooLarge,
     macroExecutionFinishSchema,
     macroExecutionStartSchema,
     macroExecutionStepsSchema
 } from '../schemas/macro-execution';
+import { macroService } from '../services/macro.service';
 import { findPublicSheetAccessById } from '../services/public-sheet.service';
 import { SESSION_COOKIE_NAME, sessionService } from '../services/session.service';
 import { sheetService, validateSheetMacroExecution } from '../services/sheet.service';
@@ -44,7 +46,12 @@ import { sheetAccessCookieName, verifySheetAccessToken } from '../utils/sheet-ac
 import { readCookieValue } from '../utils/socket-cookie';
 import { getSocketIp, isAllowedSocketOrigin } from '../utils/socket-origin';
 import { createRateLimiter } from '../utils/rate-limit';
-import { consumeMacroExecutionRate, shouldLogMacroExecutionRateLimited } from '../utils/macro-realtime-limit';
+import {
+    consumeMacroExecutionRate,
+    consumeMacroRoomRate,
+    shouldLogMacroExecutionRateLimited,
+    shouldLogMacroRoomRateLimited
+} from '../utils/macro-realtime-limit';
 import { createMacroExecutionRegistry } from '../utils/macro-execution-registry';
 
 const MAX_BUFFER_BYTES = MACRO_REALTIME_SOCKET_MAX_BYTES;
@@ -53,6 +60,7 @@ const PING_TIMEOUT_MS = 20_000;
 const SOCKET_CONNECTION_LIMIT = 120;
 const SOCKET_CONNECTION_WINDOW_MS = 60_000;
 const SESSION_CHECK_INTERVAL_MS = 60_000;
+const MAX_MACRO_ROOM_SUBSCRIPTIONS = 100;
 const socketConnectionLimiter = createRateLimiter({
     limit: SOCKET_CONNECTION_LIMIT,
     windowMs: SOCKET_CONNECTION_WINDOW_MS
@@ -382,6 +390,190 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
         });
     }
 
+    function registerMacroRoomHandlers(socket: RealtimeSocket): void {
+        const subscriptions = new Set<number>();
+        const pending = new Map<
+            number,
+            { token: number; waiters: Array<(response: MacroSubscribeResponse) => void> }
+        >();
+        const userId = socketUserId(socket);
+        const authMethod = socketAuthMethod(socket);
+        let subscriptionSequence = 0;
+
+        function deny(
+            code: NonNullable<MacroSubscribeResponse['code']>,
+            macroId: number | null,
+            payload: unknown,
+            action: 'subscribe' | 'unsubscribe' = 'subscribe',
+            error?: unknown
+        ): void {
+            logger.logWsCallback({
+                event: 'realtime.macro.subscription.denied',
+                action,
+                ok: false,
+                code,
+                socket_id: socket.id,
+                ...(macroId !== null ? { room: macroRoom(macroId), macro_id: macroId } : {}),
+                user_id: userId,
+                auth_method: authMethod,
+                ...(error !== undefined ? { error_name: error instanceof Error ? error.name : undefined } : {}),
+                data: payload
+            });
+        }
+
+        function settlePending(macroId: number, token: number, response: MacroSubscribeResponse): boolean {
+            const entry = pending.get(macroId);
+
+            if (!entry || entry.token !== token) {
+                return false;
+            }
+
+            pending.delete(macroId);
+
+            for (const resolve of entry.waiters) {
+                resolve(response);
+            }
+
+            return true;
+        }
+
+        socket.on(REALTIME_CLIENT_EVENTS.subscribeMacro, async (payload, callback) => {
+            const user = socket.data.user;
+            const macroId = Number(payload?.macroId);
+
+            if (!user) {
+                deny('macro_not_found', null, payload);
+                callback?.({ ok: false, code: 'macro_not_found' });
+                return;
+            }
+
+            if (!Number.isInteger(macroId) || macroId <= 0) {
+                deny('invalid_macro', null, payload);
+                callback?.({ ok: false, code: 'invalid_macro' });
+                return;
+            }
+
+            if (!consumeMacroRoomRate(user.id)) {
+                if (shouldLogMacroRoomRateLimited(user.id)) {
+                    deny('rate_limited', macroId, payload);
+                }
+
+                callback?.({ ok: false, code: 'rate_limited' });
+                return;
+            }
+
+            if (subscriptions.has(macroId)) {
+                callback?.({ ok: true });
+                return;
+            }
+
+            const existing = pending.get(macroId);
+
+            if (existing) {
+                existing.waiters.push(response => callback?.(response));
+                return;
+            }
+
+            if (subscriptions.size + pending.size >= MAX_MACRO_ROOM_SUBSCRIPTIONS) {
+                deny('too_many_subscriptions', macroId, payload);
+                callback?.({ ok: false, code: 'too_many_subscriptions' });
+                return;
+            }
+
+            const token = subscriptionSequence + 1;
+            subscriptionSequence = token;
+            pending.set(macroId, { token, waiters: [response => callback?.(response)] });
+
+            try {
+                const owned = await macroService.hasMacro(user.id, macroId);
+
+                if (!owned) {
+                    if (settlePending(macroId, token, { ok: false, code: 'macro_not_found' })) {
+                        deny('macro_not_found', macroId, payload);
+                    }
+
+                    return;
+                }
+
+                if (!socket.connected || pending.get(macroId)?.token !== token) {
+                    settlePending(macroId, token, { ok: false, code: 'subscription_cancelled' });
+                    return;
+                }
+
+                await socket.join(macroRoom(macroId));
+
+                if (!socket.connected || pending.get(macroId)?.token !== token) {
+                    await socket.leave(macroRoom(macroId));
+                    settlePending(macroId, token, { ok: false, code: 'subscription_cancelled' });
+                    return;
+                }
+
+                subscriptions.add(macroId);
+
+                if (!settlePending(macroId, token, { ok: true })) {
+                    subscriptions.delete(macroId);
+                    await socket.leave(macroRoom(macroId));
+                    return;
+                }
+
+                logger.logWs({
+                    event: 'realtime.macro.subscribed',
+                    action: 'subscribe',
+                    socket_id: socket.id,
+                    room: macroRoom(macroId),
+                    macro_id: macroId,
+                    user_id: userId,
+                    auth_method: authMethod,
+                    data: payload
+                });
+            } catch (error) {
+                if (settlePending(macroId, token, { ok: false, code: 'macro_not_found' })) {
+                    deny('macro_not_found', macroId, payload, 'subscribe', error);
+                }
+            }
+        });
+
+        socket.on(REALTIME_CLIENT_EVENTS.unsubscribeMacro, payload => {
+            const user = socket.data.user;
+            const macroId = Number(payload?.macroId);
+
+            if (!user || !Number.isInteger(macroId) || macroId <= 0) {
+                return;
+            }
+
+            if (!consumeMacroRoomRate(user.id)) {
+                if (shouldLogMacroRoomRateLimited(user.id)) {
+                    deny('rate_limited', macroId, payload, 'unsubscribe');
+                }
+
+                return;
+            }
+
+            const entry = pending.get(macroId);
+
+            if (entry) {
+                pending.delete(macroId);
+
+                for (const resolve of entry.waiters) {
+                    resolve({ ok: false, code: 'subscription_cancelled' });
+                }
+            }
+
+            subscriptions.delete(macroId);
+            void socket.leave(macroRoom(macroId));
+            logger.logWs({
+                event: 'realtime.macro.unsubscribed',
+                action: 'unsubscribe',
+                socket_id: socket.id,
+                room: macroRoom(macroId),
+                macro_id: macroId,
+                user_id: userId,
+                auth_method: authMethod,
+                data: payload
+            });
+        });
+    }
+
     function registerMacroExecutionHandlers(socket: RealtimeSocket, user: { id: number }): void {
         function sendAck(
             callback: ((response: MacroExecutionAck) => void) | undefined,
@@ -706,6 +898,7 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
             ip: socketIp(socket)
         });
         registerPublicSheetHandlers(socket);
+        registerMacroRoomHandlers(socket);
         registerMacroExecutionHandlers(socket, user);
 
         socket.on('disconnect', reason => {

@@ -53,8 +53,9 @@ export const tutorialAcoesDeAtributoNoMacro: Tutorial = {
                     type: 'list',
                     items: [
                         'Na página avulsa do macro (`/macro/:userId/:macroName`), o editor não conhece os atributos de uma ficha. Na paleta da aba **VISUAL**, as ações de atributo aparecem desabilitadas com **Disponível apenas em macro dentro de uma ficha.**',
-                        'Para montar essas ações no editor de botão, use a aba **CÓDIGO JSON** (veja o tutorial **Código JSON do botão**): o bloco declara a seção e o atributo pelo nome dentro de `target`.',
-                        'O botão **TESTAR** do editor de blocos executa o botão sem uma ficha. Para testar com dados reais, vincule o macro a uma seção Macro da ficha e use **EXECUTAR** lá dentro (veja o tutorial **Macro na ficha**).'
+                        'Para montar essas ações visualmente, abra a ficha, selecione a seção Macro no modo **EDITAR** e toque em **ADICIONAR BOTÃO** (ou **EDITAR** em um botão existente). Nesse editor, as ações de atributo ficam disponíveis com as seções e atributos do rascunho atual da ficha, inclusive alterações ainda não salvas.',
+                        'Na aba **CÓDIGO JSON** (veja o tutorial **Código JSON do botão**), o bloco também declara a seção e o atributo pelo nome dentro de `target`.',
+                        'O botão **TESTAR** do editor de blocos usa o rascunho atual da ficha quando o editor foi aberto pela seção Macro; na página avulsa do macro ele roda sem ficha. Para executar de verdade e aplicar mudanças, use **EXECUTAR** na seção Macro da ficha (veja o tutorial **Macro na ficha**).'
                     ]
                 },
                 {
@@ -130,13 +131,13 @@ export const tutorialAcoesDeAtributoNoMacro: Tutorial = {
                 },
                 {
                     type: 'paragraph',
-                    text: 'Para usar: crie ou abra um macro, toque em **ADICIONAR BOTÃO**, vá à aba **CÓDIGO JSON**, cole o conteúdo acima e toque em **INTERPRETAR / APLICAR CÓDIGO**; depois salve com **SALVAR BOTÃO**. Na ficha, adicione o macro como seção (veja **Macro na ficha**), toque em **EXECUTAR** e, ao final, em **APLICAR** (no editor) e **SALVAR**.'
+                    text: 'Para usar: abra a ficha, selecione a seção Macro no modo **EDITAR** e toque em **ADICIONAR BOTÃO** (ou **EDITAR** em um botão existente). Vá à aba **CÓDIGO JSON**, cole o conteúdo acima, toque em **INTERPRETAR / APLICAR CÓDIGO** e depois em **SALVAR BOTÃO**. Salvar o botão grava direto no macro; a seção e o rascunho da ficha continuam dependendo de **SALVAR** na ficha. Para executar, use **EXECUTAR** na seção Macro e, ao final, **APLICAR** (no editor) e **SALVAR**.'
                 },
                 {
                     type: 'callout',
                     label: 'DICA',
                     code: 'SEM FICHA',
-                    text: 'A execução avulsa desse botão falha porque não existe ficha: ao tentar alterar um atributo, o erro diz `"Definir número" exige uma ficha; disponível apenas em seções Macro dentro de fichas.`.'
+                    text: 'A execução avulsa desse botão pela página do macro falha porque não existe ficha: ao tentar alterar um atributo, o erro diz `"Definir número" exige uma ficha; disponível apenas em seções Macro dentro de fichas.`. O **TESTAR** aberto pela seção Macro da ficha já usa o rascunho atual e consegue testar essas ações.'
                 }
             ]
         },
@@ -165,7 +166,7 @@ export const tutorialAcoesDeAtributoNoMacro: Tutorial = {
                 {
                     type: 'list',
                     items: [
-                        '“... exige uma ficha; disponível apenas em seções Macro dentro de fichas.”: você executou fora de uma ficha (na página avulsa ou em TESTAR). Execute na seção Macro da ficha.',
+                        '“... exige uma ficha; disponível apenas em seções Macro dentro de fichas.”: você executou fora de uma ficha (na página avulsa do macro ou em TESTAR fora da ficha). Abra o botão pela seção Macro da ficha para testar com o rascunho ou execute na própria seção.',
                         '“Seção não encontrada” ou “Atributo não encontrado”: confira o nome exato da seção e do atributo na ficha.',
                         '“é do tipo X; este bloco espera Y”: o atributo existe, mas tem outro tipo. Use uma ação compatível ou crie o atributo com o tipo certo.',
                         '“Item não encontrado em ...”: ao remover ou definir quantidade, o item precisa existir na lista com o nome exato.',

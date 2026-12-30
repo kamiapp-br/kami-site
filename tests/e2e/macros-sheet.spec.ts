@@ -94,8 +94,82 @@ test('o editor cria seção Macro pelo modal, executa dry-run e só persiste ap�
 
     const macroPanel = page.locator('.site-editor__macro-painel');
 
+    await expect(macroPanel.getByRole('button', { name: 'ADICIONAR BOTÃO', exact: true })).toBeVisible();
     await expect(macroPanel).toContainText('TROCAR MACRO');
+    await expect(macroPanel.getByRole('link', { name: /ABRIR MACRO/ })).toHaveAttribute(
+        'href',
+        `/macro/${createdMacro.userId}/${encodeURIComponent(createdMacro.name)}`
+    );
+    await expect(macroPanel.getByRole('link', { name: /ABRIR MACRO/ })).toHaveAttribute('target', '_blank');
+    await expect(macroPanel).toContainText('0 / 50 botões');
+    await expect(macroPanel).toContainText('Salvar um botão grava direto no macro');
     await expect(macroPanel.getByText('NENHUM BOTÃO AINDA')).toBeVisible();
+
+    await macroPanel.getByRole('button', { name: 'ADICIONAR BOTÃO', exact: true }).click();
+
+    const editor = page.locator('.site-macro-modal--editor');
+
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('.site-macro-editor__aviso')).toContainText('SALVAR BOTÃO grava direto no macro');
+    await editor.locator('#macro-botao-nome').fill('Somar Força');
+    await editor.getByRole('tab', { name: 'VISUAL', exact: true }).click();
+
+    const picker = editor.getByRole('button', { name: /ESCOLHER O QUE ACONTECE/ });
+
+    await picker.click();
+
+    const addNumber = editor.getByRole('button', { name: 'Somar número', exact: true });
+
+    await expect(addNumber).toBeEnabled();
+    await addNumber.click();
+    await editor.getByLabel('Seção do atributo do bloco Somar número', { exact: true }).fill('Info');
+    await editor.getByLabel('Atributo do bloco Somar número', { exact: true }).fill('Força');
+    await editor.getByLabel('Valor a somar ao atributo: número').fill('3');
+    await editor.getByLabel('Fórmula do resultado: tipo simples').selectOption('text');
+    await editor.getByLabel('Valor do resultado: texto').fill('Força +3');
+
+    await editor.locator('.site-macro-receita__testar').click();
+    await expect(editor.locator('.site-macro-receita__resumo .site-macro-receita__teste')).toContainText(
+        'Resultado: Força +3',
+        {
+            timeout: 10_000
+        }
+    );
+
+    const macroPatch = page.waitForResponse(response => {
+        return (
+            response.request().method() === 'PATCH' &&
+            response.url().endsWith(`/api/macros/${createdMacro.id}`) &&
+            response.status() === 200
+        );
+    });
+
+    await editor.getByRole('button', { name: 'SALVAR BOTÃO' }).click();
+    await macroPatch;
+    await expect(editor).toHaveCount(0);
+    await expect(page.locator('.kami-toast').filter({ hasText: 'BOTÃO SALVO NO MACRO.' })).toBeVisible();
+    await expect(macroPanel.locator('.site-macro-botao')).toContainText('Somar Força');
+    await expect(macroPanel).toContainText('1 / 50 botões');
+
+    const savedMacro = await getMacroDetail(page.request, createdMacro.id);
+
+    expect(savedMacro.document.buttons).toEqual([
+        expect.objectContaining({
+            name: 'Somar Força',
+            blocks: [
+                {
+                    t: 'add_number',
+                    target: { section: 'Info', attribute: 'Força' },
+                    value: { t: 'num', v: 3 }
+                },
+                { t: 'result', value: { t: 'text', v: 'Força +3' } }
+            ]
+        })
+    ]);
+
+    const beforeSheetSave = await getSheetDetail(page.request, sheet.id);
+
+    expect(beforeSheetSave.attributes.sections).toHaveLength(1);
 
     await saveSheetThroughUi(page);
     await expect(page.getByText('FICHA SALVA.').last()).toBeVisible();
@@ -108,18 +182,6 @@ test('o editor cria seção Macro pelo modal, executa dry-run e só persiste ap�
     expect(savedSection?.name).toBe('Nova seção 2');
     expect(savedReference?.type).toBe(7);
     expect(savedReference?.value).toEqual({ macroId: createdMacro.id });
-
-    const currentMacro = await getMacroDetail(page.request, createdMacro.id);
-    const button = blockButton('Somar Força', [
-        {
-            t: 'add_number',
-            target: { section: 'Info', attribute: 'Força' },
-            value: { t: 'num', v: 3 }
-        },
-        { t: 'result', value: { t: 'text', v: 'Força +3' } }
-    ]);
-
-    await patchMacroDocument(page.request, currentMacro, macroDocument(button));
 
     await page.reload();
     await waitForHydration(page);
@@ -181,6 +243,522 @@ test('o editor cria seção Macro pelo modal, executa dry-run e só persiste ap�
     await page.reload();
     await waitForHydration(page);
     await expect(page.locator('#atributo-valor-0-0')).toHaveValue('15');
+});
+
+test('editar botão pela seção Macro salva no macro e resolve conflito mantendo o rascunho', async ({ page }) => {
+    test.setTimeout(120_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const macro = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Editar Pela Ficha'),
+        macroDocument(formulaButton('Golpe', '1d20'))
+    );
+    const createdSheet = await createSheetViaApi(page.request, uniqueSheetName('Editar Macro'));
+    const sheet = await patchSheetViaApi(page.request, createdSheet, {
+        attributes: { sections: [macroSection('Golpes', macro.id, 0)] },
+        layout: null
+    });
+
+    await page.goto(sheetPath(sheet.userId, sheet.name));
+    await waitForHydration(page);
+
+    const panel = page.locator('.site-editor__macro-painel');
+
+    await expect(panel.locator('.site-macro-botao')).toContainText('Golpe');
+    await panel.getByRole('button', { name: 'EDITAR', exact: true }).click();
+
+    const editor = page.locator('.site-macro-modal--editor');
+
+    await expect(editor).toBeVisible();
+    await expect(editor.getByRole('heading', { level: 2 })).toHaveText('EDITAR BOTÃO');
+    await expect(editor.locator('.site-macro-editor__aviso')).toContainText('SALVAR BOTÃO grava direto no macro');
+    await editor.locator('#macro-botao-nome').fill('Golpe Certeiro');
+
+    const latest = await getMacroDetail(page.request, macro.id);
+    const externalButton = formulaButton('Escudo', '1d4');
+    const externalUpdate = await patchMacroDocument(
+        page.request,
+        latest,
+        macroDocument(latest.document.buttons[0]!, externalButton)
+    );
+
+    expect(externalUpdate.document.buttons.map(item => item.name)).toEqual(['Golpe', 'Escudo']);
+
+    const conflict = page.waitForResponse(response => {
+        return (
+            response.request().method() === 'PATCH' &&
+            response.url().endsWith(`/api/macros/${macro.id}`) &&
+            response.status() === 409
+        );
+    });
+
+    await editor.getByRole('button', { name: 'SALVAR BOTÃO' }).click();
+    await conflict;
+    await expect(editor).toBeVisible();
+    await expect(
+        page.locator('.kami-toast').filter({
+            hasText: 'O macro foi alterado em outra janela. Revise o botão e toque em SALVAR BOTÃO novamente.'
+        })
+    ).toBeVisible();
+
+    const retry = page.waitForResponse(response => {
+        return (
+            response.request().method() === 'PATCH' &&
+            response.url().endsWith(`/api/macros/${macro.id}`) &&
+            response.status() === 200
+        );
+    });
+
+    await editor.getByRole('button', { name: 'SALVAR BOTÃO' }).click();
+    await retry;
+    await expect(editor).toHaveCount(0);
+    await expect(panel.locator('.site-macro-botao')).toHaveCount(2);
+    await expect(panel.locator('.site-macro-botao').filter({ hasText: 'Golpe Certeiro' })).toBeVisible();
+    await expect(panel.locator('.site-macro-botao').filter({ hasText: 'Escudo' })).toBeVisible();
+
+    const updated = await getMacroDetail(page.request, macro.id);
+
+    expect(updated.document.buttons.map(item => item.name)).toEqual(['Golpe Certeiro', 'Escudo']);
+    expect(updated.document.buttons[0]?.formula).toBe('1d20');
+    expect(page.url()).toContain(encodeURIComponent(sheet.name));
+});
+
+test('a seção Macro da ficha move, duplica e exclui botões pelo próprio editor', async ({ page }) => {
+    test.setTimeout(90_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const macro = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Ações na Ficha'),
+        macroDocument(formulaButton('Primeiro', '1d20'), formulaButton('Segundo', '1d12'))
+    );
+    const createdSheet = await createSheetViaApi(page.request, uniqueSheetName('Ações Macro'));
+    const sheet = await patchSheetViaApi(page.request, createdSheet, {
+        attributes: { sections: [macroSection('Golpes', macro.id, 0)] },
+        layout: null
+    });
+
+    await page.goto(sheetPath(sheet.userId, sheet.name));
+    await waitForHydration(page);
+
+    const panel = page.locator('.site-editor__macro-painel');
+    const names = panel.locator('.site-macro-botao__nome');
+    const waitForMacroSave = () =>
+        page.waitForResponse(response => {
+            return (
+                response.request().method() === 'PATCH' &&
+                response.url().endsWith(`/api/macros/${macro.id}`) &&
+                response.status() === 200
+            );
+        });
+
+    await expect(names).toHaveText(['Primeiro', 'Segundo']);
+
+    let save = waitForMacroSave();
+
+    await panel
+        .locator('.site-macro-botao')
+        .first()
+        .getByRole('button', { name: 'Duplicar botão', exact: true })
+        .click();
+    await save;
+    await expect(names).toHaveText(['Primeiro', 'Primeiro', 'Segundo']);
+
+    save = waitForMacroSave();
+    await panel
+        .locator('.site-macro-botao')
+        .nth(1)
+        .getByRole('button', { name: 'Mover botão para baixo', exact: true })
+        .click();
+    await save;
+    await expect(names).toHaveText(['Primeiro', 'Segundo', 'Primeiro']);
+
+    save = waitForMacroSave();
+    await panel
+        .locator('.site-macro-botao')
+        .nth(2)
+        .getByRole('button', { name: 'Mover botão para cima', exact: true })
+        .click();
+    await save;
+    await expect(names).toHaveText(['Primeiro', 'Primeiro', 'Segundo']);
+
+    const second = panel.locator('.site-macro-botao').filter({ hasText: 'Segundo' });
+
+    await second.getByRole('button', { name: 'Excluir botão Segundo', exact: true }).click();
+    await expect(panel.locator('.site-macro-botao__confirmar')).toContainText('EXCLUIR “SEGUNDO”?');
+    save = waitForMacroSave();
+    await panel.locator('.site-macro-botao__confirmar').getByRole('button', { name: 'CONFIRMAR', exact: true }).click();
+    await save;
+    await expect(names).toHaveText(['Primeiro', 'Primeiro']);
+
+    const updated = await getMacroDetail(page.request, macro.id);
+
+    expect(updated.document.buttons.map(button => button.name)).toEqual(['Primeiro', 'Primeiro']);
+    expect(updated.document.buttons[0]?.id).not.toBe(updated.document.buttons[1]?.id);
+});
+
+test('edição de macro sincroniza entre a página do macro e a ficha pela sala do macro', async ({ page }) => {
+    test.setTimeout(120_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const macro = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Sync Macro'),
+        macroDocument(formulaButton('Golpe', '1d20'))
+    );
+    const createdSheet = await createSheetViaApi(page.request, uniqueSheetName('Sync Macro'));
+    const sheet = await patchSheetViaApi(page.request, createdSheet, {
+        attributes: { sections: [macroSection('Golpes', macro.id, 0)] },
+        layout: null
+    });
+    const macroPage = await page.context().newPage();
+
+    try {
+        await page.goto(sheetPath(sheet.userId, sheet.name));
+        await waitForHydration(page);
+        await expect(page.locator(`[data-macro-rooms~="${macro.id}"]`)).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('.site-editor__macro-painel .site-macro-botao')).toContainText('Golpe');
+
+        await macroPage.goto(`/macro/${macro.userId}/${encodeURIComponent(macro.name)}`);
+        await waitForHydration(macroPage);
+        await expect(macroPage.locator('[data-macro-realtime="subscribed"]')).toBeVisible({ timeout: 10_000 });
+        await expect(macroPage.locator('.site-macro-editor-dono__linha')).toContainText('Golpe');
+
+        await macroPage
+            .locator('.site-macro-editor-dono__linha')
+            .filter({ hasText: 'Golpe' })
+            .getByRole('button', { name: 'EDITAR', exact: true })
+            .click();
+
+        const macroEditor = macroPage.locator('.site-macro-modal--editor');
+
+        await expect(macroEditor).toBeVisible();
+        await macroEditor.locator('#macro-botao-nome').fill('Golpe Remoto');
+
+        const macroSave = macroPage.waitForResponse(response => {
+            return (
+                response.request().method() === 'PATCH' &&
+                response.url().endsWith(`/api/macros/${macro.id}`) &&
+                response.status() === 200
+            );
+        });
+
+        await macroEditor.getByRole('button', { name: 'SALVAR BOTÃO' }).click();
+        await macroSave;
+        await expect(macroEditor).toHaveCount(0);
+        await expect(page.locator('.site-editor__macro-painel .site-macro-botao')).toContainText('Golpe Remoto', {
+            timeout: 10_000
+        });
+
+        await page
+            .locator('.site-editor__macro-painel .site-macro-botao')
+            .getByRole('button', { name: 'EDITAR', exact: true })
+            .click();
+
+        const sheetEditor = page.locator('.site-macro-modal--editor');
+
+        await expect(sheetEditor).toBeVisible();
+        await sheetEditor.locator('#macro-botao-nome').fill('Golpe da Ficha');
+
+        const sheetMacroSave = page.waitForResponse(response => {
+            return (
+                response.request().method() === 'PATCH' &&
+                response.url().endsWith(`/api/macros/${macro.id}`) &&
+                response.status() === 200
+            );
+        });
+
+        await sheetEditor.getByRole('button', { name: 'SALVAR BOTÃO' }).click();
+        await sheetMacroSave;
+        await expect(sheetEditor).toHaveCount(0);
+        await expect(macroPage.locator('.site-macro-editor-dono__linha')).toContainText('Golpe da Ficha', {
+            timeout: 10_000
+        });
+        await expect(macroPage.locator('.site-macro-editor-dono__linha')).toHaveCount(1);
+    } finally {
+        await macroPage.close();
+    }
+});
+
+test('ficha enfileira novo macro.updated recebido durante um GET atrasado', async ({ page }) => {
+    test.setTimeout(120_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const macro = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Fila Macro'),
+        macroDocument(formulaButton('Golpe Um', '1d20'))
+    );
+    const createdSheet = await createSheetViaApi(page.request, uniqueSheetName('Fila Macro'));
+    const sheet = await patchSheetViaApi(page.request, createdSheet, {
+        attributes: { sections: [macroSection('Golpes', macro.id, 0)] },
+        layout: null
+    });
+    const routePattern = `**/api/macros/${macro.id}`;
+    let getCount = 0;
+    let noteFirstFetched!: () => void;
+    let releaseFirst!: () => void;
+    const firstFetched = new Promise<void>(resolve => {
+        noteFirstFetched = resolve;
+    });
+    const firstHold = new Promise<void>(resolve => {
+        releaseFirst = resolve;
+    });
+
+    await page.route(routePattern, async route => {
+        if (route.request().method() !== 'GET') {
+            await route.continue();
+            return;
+        }
+
+        getCount += 1;
+
+        if (getCount === 1) {
+            const response = await route.fetch();
+
+            noteFirstFetched();
+            await firstHold;
+            await route.fulfill({ response });
+            return;
+        }
+
+        await route.continue();
+    });
+
+    try {
+        await page.goto(sheetPath(sheet.userId, sheet.name));
+        await waitForHydration(page);
+        await expect(page.locator(`[data-macro-rooms~="${macro.id}"]`)).toBeVisible({ timeout: 10_000 });
+
+        const panel = page.locator('.site-editor__macro-painel');
+
+        await expect(panel).toContainText('Golpe Um');
+
+        const v2 = await patchMacroDocument(page.request, macro, macroDocument(formulaButton('Golpe Dois', '1d20')));
+
+        await firstFetched;
+
+        const v3 = await patchMacroDocument(page.request, v2, macroDocument(formulaButton('Golpe Três', '1d20')));
+
+        expect(v3.version).not.toBe(v2.version);
+        releaseFirst();
+        await expect(panel).toContainText('Golpe Três', { timeout: 10_000 });
+        expect(getCount).toBeGreaterThanOrEqual(2);
+    } finally {
+        releaseFirst();
+        await page.unroute(routePattern);
+    }
+});
+
+test('modais de importar, código e execução fecham no voltar sem sair do editor', async ({ page }) => {
+    test.setTimeout(90_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const macro = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Voltar Macro'),
+        macroDocument(formulaButton('Golpe Volt', '1d20'))
+    );
+    const createdSheet = await createSheetViaApi(page.request, uniqueSheetName('Voltar Macro'));
+    const sheet = await patchSheetViaApi(page.request, createdSheet, {
+        attributes: { sections: [macroSection('Golpes', macro.id, 0)] },
+        layout: null
+    });
+
+    await page.goto(sheetPath(sheet.userId, sheet.name));
+    await waitForHydration(page);
+    await expect(page.locator(`[data-macro-rooms~="${macro.id}"]`)).toBeVisible({ timeout: 10_000 });
+
+    const url = page.url();
+    const panel = page.locator('.site-editor__macro-painel');
+
+    await panel.getByRole('button', { name: 'TROCAR MACRO', exact: true }).click();
+
+    const importModal = page.locator('.site-macro-modal.site-macro-import');
+
+    await expect(importModal).toBeVisible();
+    await page.goBack();
+    await expect(importModal).toHaveCount(0);
+    expect(page.url()).toBe(url);
+
+    await panel.getByRole('button', { name: 'CÓDIGO', exact: true }).click();
+
+    const codeModal = page.locator('.site-macro-modal--codigo');
+
+    await expect(codeModal).toBeVisible();
+    await page.goBack();
+    await expect(codeModal).toHaveCount(0);
+    expect(page.url()).toBe(url);
+
+    await panel.getByRole('button', { name: 'EXECUTAR', exact: true }).click();
+
+    const executionModal = page.locator('.site-macro-modal--execucao');
+
+    await expect(executionModal).toBeVisible({ timeout: 10_000 });
+    await page.goBack();
+    await expect(executionModal).toHaveCount(0);
+    expect(page.url()).toBe(url);
+});
+
+test('trocar o macro da seção poda o binding e a sala do macro antigo', async ({ page }) => {
+    test.setTimeout(90_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const first = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Troca Antiga'),
+        macroDocument(formulaButton('Antigo', '1d20'))
+    );
+    const second = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Troca Nova'),
+        macroDocument(formulaButton('Novo', '1d20'))
+    );
+    const createdSheet = await createSheetViaApi(page.request, uniqueSheetName('Troca Macro'));
+    const sheet = await patchSheetViaApi(page.request, createdSheet, {
+        attributes: { sections: [macroSection('Golpes', first.id, 0)] },
+        layout: null
+    });
+
+    await page.goto(sheetPath(sheet.userId, sheet.name));
+    await waitForHydration(page);
+    await expect(page.locator(`[data-macro-rooms~="${first.id}"]`)).toBeVisible({ timeout: 10_000 });
+
+    const panel = page.locator('.site-editor__macro-painel');
+
+    await panel.getByRole('button', { name: 'TROCAR MACRO', exact: true }).click();
+
+    const importModal = page.locator('.site-macro-modal.site-macro-import');
+
+    await expect(importModal).toBeVisible();
+    await importModal.getByRole('radio', { name: /USAR UM DOS MEUS/ }).check();
+    await importModal.getByRole('radio', { name: new RegExp(second.name) }).check();
+    await importModal.getByRole('button', { name: 'IMPORTAR', exact: true }).click();
+    await expect(importModal).toHaveCount(0);
+
+    await expect(page.locator(`[data-macro-rooms~="${second.id}"]`)).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(`[data-macro-rooms~="${first.id}"]`)).toHaveCount(0);
+    await expect(panel).toContainText('Novo');
+});
+
+test('nome de seção herdado como __proto__ não quebra o editor com seção Macro', async ({ page }) => {
+    test.setTimeout(90_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const macro = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Proto Macro'),
+        macroDocument(formulaButton('Golpe Proto', '1d20'))
+    );
+    const createdSheet = await createSheetViaApi(page.request, uniqueSheetName('Proto Macro'));
+    const sheet = await patchSheetViaApi(page.request, createdSheet, {
+        attributes: {
+            sections: [infoSectionWithNumber('__proto__', 'Força', 12, 0), macroSection('Golpes', macro.id, 1)]
+        },
+        layout: null
+    });
+    const pageErrors: string[] = [];
+
+    page.on('pageerror', error => pageErrors.push(error.message));
+
+    await page.goto(sheetPath(sheet.userId, sheet.name));
+    await waitForHydration(page);
+    await expect(page.locator(`[data-macro-rooms~="${macro.id}"]`)).toBeVisible({ timeout: 10_000 });
+
+    await page.locator('.site-editor__secao-link').filter({ hasText: 'Golpes' }).click();
+    await expect(page.locator('.site-editor__macro-painel')).toContainText('Golpe Proto');
+    await expect(
+        page.locator('.site-editor__macro-painel').getByRole('button', { name: 'EDITAR', exact: true })
+    ).toBeVisible();
+    expect(pageErrors).toEqual([]);
+});
+
+test('no mobile a seção Macro separa texto e ícones em duas linhas com alvos de 44px', async ({ page }) => {
+    test.setTimeout(90_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const macro = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Linhas Macro'),
+        macroDocument(formulaButton('Golpe Linhas', '1d20'))
+    );
+    const createdSheet = await createSheetViaApi(page.request, uniqueSheetName('Linhas Macro'));
+    const sheet = await patchSheetViaApi(page.request, createdSheet, {
+        attributes: { sections: [macroSection('Golpes', macro.id, 0)] },
+        layout: null
+    });
+
+    await page.setViewportSize({ width: 412, height: 783 });
+    await page.goto(sheetPath(sheet.userId, sheet.name));
+    await waitForHydration(page);
+    await expect(page.locator(`[data-macro-rooms~="${macro.id}"]`)).toBeVisible({ timeout: 10_000 });
+
+    const panel = page.locator('.site-editor__macro-painel');
+    const card = panel.locator('.site-macro-botao').first();
+    const textGroup = card.locator('.site-macro-botao__acoes-texto');
+    const iconGroup = card.locator('.site-macro-botao__acoes-icones');
+    const [textBox, iconBox] = await Promise.all([textGroup.boundingBox(), iconGroup.boundingBox()]);
+
+    expect(textBox).not.toBeNull();
+    expect(iconBox).not.toBeNull();
+    expect(iconBox!.y).toBeGreaterThanOrEqual(textBox!.y + textBox!.height - 1);
+
+    const textButtons = await textGroup.locator('.kami-btn').evaluateAll(elements =>
+        elements.map(element => ({
+            top: Math.round(element.getBoundingClientRect().top),
+            height: Math.round(element.getBoundingClientRect().height)
+        }))
+    );
+
+    expect(textButtons).toHaveLength(4);
+    expect(new Set(textButtons.map(button => button.top)).size).toBe(1);
+    expect(textButtons.every(button => button.height >= 44)).toBe(true);
+
+    const iconButtons = await iconGroup.locator('button').evaluateAll(elements =>
+        elements.map(element => ({
+            top: Math.round(element.getBoundingClientRect().top),
+            height: Math.round(element.getBoundingClientRect().height)
+        }))
+    );
+
+    expect(iconButtons).toHaveLength(4);
+    expect(new Set(iconButtons.map(button => button.top)).size).toBe(1);
+    expect(iconButtons.every(button => button.height >= 44)).toBe(true);
+
+    const macroActions = await panel
+        .locator('.site-editor__macro-acoes .kami-btn')
+        .evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().height)));
+
+    expect(macroActions.every(height => height >= 44)).toBe(true);
+
+    await iconGroup.getByRole('button', { name: /Excluir botão/ }).click();
+
+    const confirm = card.locator('.site-macro-botao__confirmar');
+
+    await expect(confirm).toBeVisible();
+
+    const confirmHeights = await confirm
+        .locator('.kami-btn')
+        .evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().height)));
+
+    expect(confirmHeights.length).toBe(2);
+    expect(confirmHeights.every(height => height >= 44)).toBe(true);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await page.setViewportSize({ width: 360, height: 639 });
+    await page.waitForTimeout(100);
+
+    const textTops360 = await textGroup
+        .locator('.kami-btn')
+        .evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().top)));
+    const overflow360 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+    expect(new Set(textTops360).size).toBe(1);
+    expect(overflow360).toBeLessThanOrEqual(0);
 });
 
 test('no modo leitura ?ver=1 executar e SALVAR FICHA persiste direto na ficha', async ({ page }) => {

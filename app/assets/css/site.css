@@ -6499,12 +6499,25 @@ button.site-sheetview__status-chip:hover {
     gap: var(--kami-space-2);
 }
 
+.site-macro-botao__acoes-texto,
+.site-macro-botao__acoes-icones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kami-space-2);
+}
+
+.site-editor__macro-acoes .kami-btn,
+.site-editor__macro-acoes a.kami-btn,
 .site-macro-editor-dono__acoes .kami-btn,
-.site-macro-botao__acoes .kami-btn {
+.site-macro-editor-dono__confirmar .kami-btn,
+.site-macro-botao__acoes .kami-btn,
+.site-macro-botao__confirmar .kami-btn {
     min-height: 44px;
 }
 
-.site-macro-editor-dono__confirmar {
+.site-macro-editor-dono__confirmar,
+.site-macro-botao__confirmar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -6513,7 +6526,8 @@ button.site-sheetview__status-chip:hover {
     color: var(--kami-danger-200);
 }
 
-.site-macro-editor-dono__confirmar p {
+.site-macro-editor-dono__confirmar p,
+.site-macro-botao__confirmar p {
     margin: 0;
     flex-basis: 100%;
 }
@@ -8365,6 +8379,31 @@ button.site-sheetview__status-chip:hover {
         flex: 0 1 auto;
     }
 
+    .site-macro-botao__acoes {
+        width: 100%;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+    }
+
+    .site-macro-botao__acoes-texto {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        width: 100%;
+        gap: var(--kami-space-2);
+    }
+
+    .site-macro-botao__acoes-texto .kami-btn {
+        min-width: 0;
+        padding-inline: 4px;
+        letter-spacing: 0.08em;
+    }
+
+    .site-macro-botao__acoes-icones {
+        width: 100%;
+    }
+
     .site-macro-bloco__campos--alvo {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -9696,6 +9735,18 @@ input[type='radio']:focus-visible {
 
 .site-tutorial-link:hover {
     color: var(--kami-accent-2);
+}
+
+.site-macro-editor__aviso {
+    flex: none;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--kami-accent-dim);
+    background: var(--kami-accent-soft);
+    font-family: var(--site-font-prosa);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--kami-text-muted);
 }
 
 .site-macro-editor__tutorial {

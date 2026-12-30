@@ -639,6 +639,18 @@ test('no editor visual do macro os botões de ação usam ícones SVG, sem glifo
     await picker.click();
     await editor.getByRole('button', { name: 'Se / senão', exact: true }).click();
 
+    await expect(
+        editor.locator('.site-macro-instrucao__titulo').filter({ hasText: 'Se resultado é pelo menos 0' })
+    ).toBeVisible();
+    await expect(editor.locator('.site-macro-instrucao__titulo').filter({ hasText: 'Se condição' })).toHaveCount(0);
+
+    await editor.getByRole('button', { name: 'Repetir enquanto', exact: true }).click();
+    await expect(editor.locator('.site-macro-instrucao__titulo').filter({ hasText: 'Repetir enquanto' })).toBeVisible();
+
+    await editor.locator('.site-macro-receita__testar').click();
+    await expect(editor.locator('.site-macro-receita__resumo .site-macro-receita__teste')).toContainText('Resultado:');
+    await expect(editor.locator('.site-macro-receita__teste--erro')).toHaveCount(0);
+
     const addAction = editor.locator('.site-macro-bloco__adicionar .kami-btn').first();
 
     await expect(addAction).toHaveText('AÇÃO');
@@ -1458,6 +1470,67 @@ test('no mobile o dono compartilha e acessa ações do macro em sheets', async (
 
     await page.goBack();
     await expect.poll(() => page.url()).not.toBe(macroUrlBeforeLeaving);
+});
+
+test('realtime adia compartilhamento aberto e o SALVAR antigo recebe conflito', async ({ page }) => {
+    test.setTimeout(90_000);
+    test.skip(!loginEmail || !loginPassword, 'Defina E2E_AUTH_EMAIL e E2E_AUTH_PASSWORD');
+
+    const macro = await createMacroViaApi(
+        page.request,
+        uniqueMacroName('Sharing Concorrente'),
+        macroDocument(formulaButton('Golpe', '1d20'))
+    );
+    let noteMacroEvent!: () => void;
+    const macroEventSeen = new Promise<void>(resolve => {
+        noteMacroEvent = resolve;
+    });
+
+    page.on('websocket', socket => {
+        socket.on('framereceived', frame => {
+            if (String(frame.payload).includes('macro.updated')) {
+                noteMacroEvent();
+            }
+        });
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/macro/${macro.userId}/${encodeURIComponent(macro.name)}`);
+    await waitForHydration(page);
+    await expect(page.locator('[data-macro-realtime="subscribed"]')).toBeVisible({ timeout: 10_000 });
+
+    await page.locator('.site-macro-editor-dono__status-btn').click();
+
+    const sharingSheet = page.locator('.site-macro-editor-dono__compartilhamento--aberta');
+
+    await expect(sharingSheet).toBeVisible();
+
+    const published = await shareMacroViaApi(page.request, macro, { isPublic: true });
+
+    await macroEventSeen;
+    await page.waitForTimeout(100);
+
+    const conflict = page.waitForResponse(
+        response =>
+            response.request().method() === 'PATCH' && response.url().endsWith(`/api/macros/${macro.id}/publicacao`)
+    );
+
+    await sharingSheet.getByRole('button', { name: 'SALVAR', exact: true }).click();
+
+    const response = await conflict;
+
+    expect(response.status()).toBe(409);
+    await expect(
+        page.locator('.kami-toast').filter({ hasText: 'O macro foi alterado em outra janela.' })
+    ).toBeVisible();
+
+    const remote = await getMacroDetail(page.request, macro.id);
+
+    expect(remote.isPublic).toBe(true);
+    expect(remote.version).toBe(published.version);
+
+    await sharingSheet.getByRole('button', { name: 'Fechar compartilhamento' }).click();
+    await expect(page.locator('.site-macro-editor-dono__status-btn')).toContainText('PÚBLICO');
 });
 
 test('no mobile o editor visual usa foco único, ramos exclusivos e ações em sheet', async ({ page }) => {

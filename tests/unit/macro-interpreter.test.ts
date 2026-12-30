@@ -1252,6 +1252,22 @@ describe('interpretador: controle de fluxo, limites e atomicidade', () => {
         expect(noElse.resultText).toBe('Concluído');
     });
 
+    it('executa o condicional padrão resultado >= 0 sem exigir definição prévia', () => {
+        const defaultIf: MacroBlock = {
+            t: 'if',
+            cond: { t: 'compare', op: '>=', l: { t: 'var', name: 'resultado' }, r: num(0) },
+            then: [{ t: 'say', value: text('não negativo') }],
+            else: [{ t: 'say', value: text('negativo') }]
+        };
+        const implicit = execute([defaultIf]);
+        const negative = execute([{ t: 'set_var', name: 'resultado', value: num(-1) }, defaultIf]);
+
+        expect(implicit.status).toBe('ok');
+        expect(implicit.resultText).toBe('não negativo');
+        expect(negative.status).toBe('ok');
+        expect(negative.resultText).toBe('negativo');
+    });
+
     it('repete N vezes e repete enquanto a condição valer', () => {
         const repeated = execute(
             [

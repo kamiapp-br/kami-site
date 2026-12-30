@@ -10,7 +10,12 @@ import type {
     MacroExecutionStepEvent,
     MacroExecutionStepsPayload
 } from '~~/shared/types/macro';
-import type { ClientToServerEvents, ServerToClientEvents, SheetSubscribeResponse } from '~~/shared/types/realtime';
+import type {
+    ClientToServerEvents,
+    MacroSubscribeResponse,
+    ServerToClientEvents,
+    SheetSubscribeResponse
+} from '~~/shared/types/realtime';
 
 export type RealtimeSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 export type RealtimeStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
@@ -129,6 +134,29 @@ export function subscribePublicSheet(sheetId: number): Promise<SheetSubscribeRes
 export function unsubscribePublicSheet(sheetId: number): void {
     if (socket?.connected) {
         socket.emit('public-sheet.unsubscribe', { sheetId });
+    }
+}
+
+export function subscribeMacro(macroId: number): Promise<MacroSubscribeResponse | null> {
+    const current = socket;
+
+    if (!current?.connected) {
+        return Promise.resolve(null);
+    }
+
+    return new Promise(resolve => {
+        const timer = setTimeout(() => resolve(null), SUBSCRIBE_TIMEOUT_MS);
+
+        current.emit('macro.subscribe', { macroId }, response => {
+            clearTimeout(timer);
+            resolve(response ?? null);
+        });
+    });
+}
+
+export function unsubscribeMacro(macroId: number): void {
+    if (socket?.connected) {
+        socket.emit('macro.unsubscribe', { macroId });
     }
 }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue';
+import { MACRO_BUTTONS_MAX } from '~~/shared/constants/macro';
 import { canonicalButtonJson, countMacroBlocks, macroButtonMode } from '~~/shared/macros/program';
 import type { MacroButton, MacroDocument } from '~~/shared/types/macro';
 import { notify } from '~/utils/notify';
@@ -31,6 +32,14 @@ export default defineComponent({
             type: Boolean,
             default: true
         },
+        editable: {
+            type: Boolean,
+            default: false
+        },
+        editBusy: {
+            type: Boolean,
+            default: false
+        },
         disabledReason: {
             type: String,
             default: ''
@@ -44,11 +53,13 @@ export default defineComponent({
             default: null
         }
     },
-    emits: ['execute', 'cancel-execute', 'open-code', 'copy'],
+    emits: ['execute', 'cancel-execute', 'open-code', 'copy', 'edit', 'move-up', 'move-down', 'duplicate', 'delete'],
     data() {
         return {
             codeButton: null as MacroButton | null,
-            codeOpen: false
+            codeOpen: false,
+            confirmDeleteId: null as string | null,
+            buttonsMax: MACRO_BUTTONS_MAX
         };
     },
     computed: {
@@ -115,6 +126,16 @@ export default defineComponent({
             }
 
             this.$emit('execute', button);
+        },
+        confirmDelete(button: MacroButton): void {
+            this.confirmDeleteId = button.id;
+        },
+        cancelDelete(): void {
+            this.confirmDeleteId = null;
+        },
+        deleteButton(button: MacroButton): void {
+            this.confirmDeleteId = null;
+            this.$emit('delete', button);
         }
     }
 });
@@ -175,7 +196,7 @@ export default defineComponent({
             class="site-macro-botoes"
         >
             <li
-                v-for="button in buttons"
+                v-for="(button, index) in buttons"
                 :key="button.id"
                 class="site-macro-botao"
             >
@@ -195,45 +216,129 @@ export default defineComponent({
                         />
                         {{ disabledReason }}
                     </p>
+                    <div
+                        v-if="editable && confirmDeleteId === button.id"
+                        class="site-macro-botao__confirmar"
+                    >
+                        <p role="alert">EXCLUIR “{{ button.name.toUpperCase() }}”?</p>
+                        <KamiButton
+                            size="sm"
+                            variant="danger"
+                            :disabled="editBusy"
+                            @click="deleteButton(button)"
+                        >
+                            CONFIRMAR
+                        </KamiButton>
+                        <KamiButton
+                            size="sm"
+                            :disabled="editBusy"
+                            @click="cancelDelete"
+                        >
+                            CANCELAR
+                        </KamiButton>
+                    </div>
                 </div>
                 <div class="site-macro-botao__acoes">
-                    <KamiButton
-                        v-if="executingButtonId === button.id"
-                        size="sm"
-                        variant="danger"
-                        class="site-macro-botao__cancelar"
-                        @click.stop="$emit('cancel-execute', button)"
+                    <div class="site-macro-botao__acoes-texto">
+                        <KamiButton
+                            v-if="executingButtonId === button.id"
+                            size="sm"
+                            variant="danger"
+                            class="site-macro-botao__cancelar"
+                            @click.stop="$emit('cancel-execute', button)"
+                        >
+                            <span
+                                class="kami-spinner"
+                                aria-hidden="true"
+                            ></span>
+                            CANCELAR EXECUÇÃO
+                        </KamiButton>
+                        <KamiButton
+                            v-else
+                            size="sm"
+                            variant="primary"
+                            :disabled="!canExecute || missing"
+                            :title="!canExecute ? disabledReason : undefined"
+                            @click="executeButton(button)"
+                        >
+                            EXECUTAR
+                        </KamiButton>
+                        <KamiButton
+                            v-if="editable"
+                            size="sm"
+                            :disabled="missing || editBusy || executingButtonId === button.id"
+                            @click="$emit('edit', button)"
+                        >
+                            EDITAR
+                        </KamiButton>
+                        <KamiButton
+                            size="sm"
+                            :disabled="missing"
+                            @click="openCode(button)"
+                        >
+                            CÓDIGO
+                        </KamiButton>
+                        <KamiButton
+                            size="sm"
+                            :disabled="missing"
+                            @click="copyButton(button)"
+                        >
+                            COPIAR
+                        </KamiButton>
+                    </div>
+                    <div
+                        v-if="editable"
+                        class="site-macro-botao__acoes-icones"
                     >
-                        <span
-                            class="kami-spinner"
-                            aria-hidden="true"
-                        ></span>
-                        CANCELAR EXECUÇÃO
-                    </KamiButton>
-                    <KamiButton
-                        v-else
-                        size="sm"
-                        variant="primary"
-                        :disabled="!canExecute || missing"
-                        :title="!canExecute ? disabledReason : undefined"
-                        @click="executeButton(button)"
-                    >
-                        EXECUTAR
-                    </KamiButton>
-                    <KamiButton
-                        size="sm"
-                        :disabled="missing"
-                        @click="openCode(button)"
-                    >
-                        CÓDIGO
-                    </KamiButton>
-                    <KamiButton
-                        size="sm"
-                        :disabled="missing"
-                        @click="copyButton(button)"
-                    >
-                        COPIAR
-                    </KamiButton>
+                        <button
+                            type="button"
+                            class="site-macro-icone"
+                            aria-label="Mover botão para cima"
+                            :disabled="missing || editBusy || index === 0"
+                            @click="$emit('move-up', button)"
+                        >
+                            <KamiIcon
+                                name="arrow-up"
+                                :size="16"
+                            />
+                        </button>
+                        <button
+                            type="button"
+                            class="site-macro-icone"
+                            aria-label="Mover botão para baixo"
+                            :disabled="missing || editBusy || index === buttons.length - 1"
+                            @click="$emit('move-down', button)"
+                        >
+                            <KamiIcon
+                                name="arrow-down"
+                                :size="16"
+                            />
+                        </button>
+                        <button
+                            type="button"
+                            class="site-macro-icone"
+                            aria-label="Duplicar botão"
+                            :disabled="missing || editBusy || buttons.length >= buttonsMax"
+                            @click="$emit('duplicate', button)"
+                        >
+                            <KamiIcon
+                                name="copy"
+                                :size="16"
+                            />
+                        </button>
+                        <button
+                            type="button"
+                            class="site-macro-icone site-macro-icone--perigo"
+                            :aria-label="`Excluir botão ${button.name}`"
+                            :disabled="missing || editBusy"
+                            @click="confirmDelete(button)"
+                        >
+                            <KamiIcon
+                                name="trash"
+                                :size="16"
+                            />
+                        </button>
+                    </div>
                 </div>
             </li>
         </ul>
